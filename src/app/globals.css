@@ -1,0 +1,4 @@
+@import "tailwindcss";
+
+/* Print/PDF-friendly paper for the live resume preview. */
+.resume-paper { background: #fff; color: #000; }

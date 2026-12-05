@@ -1,0 +1,439 @@
+import { z } from "zod";
+import { buildScopeHeader } from "../resume/scopeHeader.ts";
+
+/**
+ * 2026–2027 Scorecard-First Canonical Resume Schema
+ * Single source of truth for Tab 1 Editor, ATS Exporters (.docx/.pdf),
+ * Target JD Alignment, LinkedIn Sync, and Step 9 Behavioral Interview Prep.
+ */
+
+// ---------------------------------------------------------------------------
+// 1. GTM Role Tracks & Locked ATS Constants
+// ---------------------------------------------------------------------------
+
+export const ROLE_TRACKS = [
+  "SDR_BDR",
+  "ACCOUNT_EXECUTIVE",
+  "CUSTOMER_SUCCESS",
+  "GENERAL",
+] as const;
+
+export const RoleTrackSchema = z.enum(ROLE_TRACKS);
+export type RoleTrack = z.infer<typeof RoleTrackSchema>;
+
+export const SDR_STACK_TAGS = [
+  "Salesforce",
+  "HubSpot",
+  "Outreach",
+  "Salesloft",
+  "Gong",
+  "Apollo",
+  "Clay",
+  "Intent Triggers",
+  "Waterfall Enrichment",
+] as const;
+export const SdrStackTagSchema = z.enum(SDR_STACK_TAGS);
+export type SdrStackTag = z.infer<typeof SdrStackTagSchema>;
+
+export const AE_METHODOLOGIES = [
+  "MEDDPICC",
+  "MEDDIC",
+  "Challenger",
+  "SPIN",
+  "Command of the Message",
+] as const;
+export const AeMethodologySchema = z.enum(AE_METHODOLOGIES);
+export type AeMethodology = z.infer<typeof AeMethodologySchema>;
+
+export const AE_TOOLS = ["Salesforce", "Gong", "Clari"] as const;
+export const AeToolSchema = z.enum(AE_TOOLS);
+export type AeTool = z.infer<typeof AeToolSchema>;
+
+export const CS_SCALABLE_SYSTEMS = [
+  "Health Scoring",
+  "EBR/QBR Playbooks",
+  "Onboarding TTFV",
+] as const;
+export const CsScalableSystemSchema = z.enum(CS_SCALABLE_SYSTEMS);
+export type CsScalableSystem = z.infer<typeof CsScalableSystemSchema>;
+
+export const CS_TOOLS = [
+  "Gainsight",
+  "ChurnZero",
+  "Totango",
+  "Catalyst",
+] as const;
+export const CsToolSchema = z.enum(CS_TOOLS);
+export type CsTool = z.infer<typeof CsToolSchema>;
+
+export const ATS_SAFE_FONTS = [
+  "Arial",
+  "Calibri",
+  "Georgia",
+  "Helvetica",
+  "Garamond",
+  "Times New Roman",
+  "Verdana",
+] as const;
+export const AtsSafeFontSchema = z.enum(ATS_SAFE_FONTS);
+
+export const ATS_DATE_REGEX = /^(0[1-9]|1[0-2])\/\d{4}$/;
+export const AtsMonthYearSchema = z
+  .string()
+  .regex(ATS_DATE_REGEX, "Use strict ATS MM/YYYY format (e.g., 03/2024)");
+
+// ---------------------------------------------------------------------------
+// 2. Structured Scope & Attainment Header (Rendered BEFORE Bullets)
+// ---------------------------------------------------------------------------
+
+export const SdrScopeFieldsSchema = z.object({
+  attainmentCadence: z.enum(["QUARTERLY", "ANNUAL"]).default("QUARTERLY"),
+  /** Optional period label for the quota figure, e.g. "Q3". Empty = fall back to the cadence word. */
+  attainmentPeriodLabel: z.string().trim().default(""),
+  /** Which quota the % refers to. Empty = renders the neutral "SQO/Meeting" label. */
+  quotaMetric: z.enum(["SQO", "Meeting", ""]).default(""),
+  /** Window label for pipeline sourced, e.g. "Annual". Empty = no window word is added. */
+  pipelineWindowLabel: z.string().trim().default(""),
+  /** Verified SQO or qualified meeting quota attainment (%). Null when unset — never pre-filled. */
+  sqoOrMeetingAttainmentPct: z
+    .number()
+    .min(0, "Attainment % cannot be negative")
+    .max(1000, "Verify attainment % value")
+    .nullable()
+    .default(null),
+  /** Verified pipeline sourced ($ USD). Null when unset — never pre-filled. */
+  pipelineSourcedUsd: z
+    .number()
+    .min(0, "Pipeline sourced cannot be negative")
+    .nullable()
+    .default(null),
+  outboundMotionTags: z.array(SdrStackTagSchema).default([]),
+});
+export type SdrScopeFields = z.infer<typeof SdrScopeFieldsSchema>;
+
+export const AeFiscalYearAttainmentSchema = z.object({
+  fiscalYear: z
+    .string()
+    .trim()
+    .min(1, "Enter fiscal/calendar year label (e.g., FY25 or 2025)"),
+  attainmentPct: z
+    .number()
+    .min(0, "Attainment % cannot be negative")
+    .max(1000, "Verify attainment % value")
+    .nullable()
+    .default(null),
+  closedAmount: z
+    .number()
+    .min(0, "Closed revenue cannot be negative")
+    .nullable()
+    .default(null),
+  quotaAmount: z
+    .number()
+    .min(0, "Quota amount cannot be negative")
+    .nullable()
+    .default(null),
+});
+export type AeFiscalYearAttainment = z.infer<
+  typeof AeFiscalYearAttainmentSchema
+>;
+
+export const AeScopeFieldsSchema = z.object({
+  multiYearAttainment: z.array(AeFiscalYearAttainmentSchema).default([]),
+  acv: z.number().min(0).nullable().default(null),
+  /**
+   * Optional deal-size band shown instead of the raw ACV when "Mask Raw Dollar Quotas" is on.
+   * Null = derive a standard band from `acv` (see ACV_BANDS in lib/resume/scopeHeader.ts).
+   */
+  acvBand: z
+    .object({
+      minUsd: z.number().min(0),
+      maxUsd: z.number().min(0),
+    })
+    .refine((b) => b.maxUsd > b.minUsd, "Band max must be greater than min")
+    .nullable()
+    .default(null),
+  salesCycleLength: z.string().trim().default(""),
+  winRate: z.number().min(0).max(100).nullable().default(null),
+  rankOrClub: z.string().trim().default(""),
+  methodologies: z.array(AeMethodologySchema).default([]),
+  tools: z.array(AeToolSchema).default([]),
+});
+export type AeScopeFields = z.infer<typeof AeScopeFieldsSchema>;
+
+export const CsScopeFieldsSchema = z.object({
+  bookSizeArr: z.number().min(0).nullable().default(null),
+  accountCount: z.number().int().min(0).nullable().default(null),
+  nrrPct: z.number().min(0).max(500).nullable().default(null),
+  grrPct: z
+    .number()
+    .min(0)
+    .max(
+      100,
+      "GRR excludes expansion upsells and mathematically cannot exceed 100%"
+    )
+    .nullable()
+    .default(null),
+  logoChurnPct: z.number().min(0).max(100).nullable().default(null),
+  expansionArr: z.number().min(0).nullable().default(null),
+  scalableSystems: z.array(CsScalableSystemSchema).default([]),
+  tools: z.array(CsToolSchema).default([]),
+});
+export type CsScopeFields = z.infer<typeof CsScopeFieldsSchema>;
+
+export const ScopeHeaderSchema = z.object({
+  // Common scope fields across all tracks
+  segmentOrTerritory: z.string().trim().default(""),
+  targetPersona: z.string().trim().default(""),
+  dealSizeOrBookSummary: z.string().trim().default(""),
+  confidentialityMode: z.boolean().default(false),
+
+  // Track-specific commercial scorecards (preserved if user switches track view)
+  sdr: SdrScopeFieldsSchema.default({}),
+  ae: AeScopeFieldsSchema.default({}),
+  cs: CsScopeFieldsSchema.default({}),
+});
+export type ScopeHeader = z.infer<typeof ScopeHeaderSchema>;
+
+// ---------------------------------------------------------------------------
+// 3. Channel-Split Resume Bullets vs. Step 9 Interview STAR Notes
+// ---------------------------------------------------------------------------
+
+/**
+ * STRICT CHANNEL-SPLIT ENFORCEMENT:
+ * Only Google XYZ (metric-led) and CAR (qualitative/playbook) are permitted on resumes.
+ * STAR is strictly banned from resume bullets and isolated in `interviewStarNotes`.
+ */
+export const RESUME_BULLET_FRAMEWORKS = ["XYZ", "CAR"] as const;
+
+export const ResumeBulletFrameworkSchema = z.enum(RESUME_BULLET_FRAMEWORKS, {
+  errorMap: (issue, ctx) => {
+    if (ctx.data === "STAR") {
+      return {
+        message:
+          "STAR formatting is strictly banned from resume bullets under the 2026–2027 Channel-Split Standard. Select XYZ or CAR for the resume, and store STAR stories in interviewStarNotes for Step 9.",
+      };
+    }
+    return { message: issue.message ?? "Framework must be 'XYZ' or 'CAR'" };
+  },
+});
+export type ResumeBulletFramework = z.infer<typeof ResumeBulletFrameworkSchema>;
+
+export const ResumeBulletSchema = z.object({
+  id: z.string().optional(),
+  rawText: z.string().default(""),
+  framework: ResumeBulletFrameworkSchema.default("XYZ"),
+  finalBullet: z.string().trim().default(""),
+  verifiedMetrics: z.array(z.string().trim().min(1)).default([]),
+});
+export type ResumeBullet = z.infer<typeof ResumeBulletSchema>;
+
+/**
+ * Private Step 9 Behavioral Interview Vault — NEVER rendered on resumes or LinkedIn.
+ */
+export const InterviewStarNoteSchema = z.object({
+  situation: z.string().trim().default(""),
+  task: z.string().trim().default(""),
+  action: z.string().trim().default(""),
+  result: z.string().trim().default(""),
+  objectionOrFailureLesson: z.string().trim().default(""),
+});
+export type InterviewStarNote = z.infer<typeof InterviewStarNoteSchema>;
+
+// ---------------------------------------------------------------------------
+// 4. Work Experience & Full Canonical ResumeData Schema
+// ---------------------------------------------------------------------------
+
+export const WorkExperienceEntrySchema = z
+  .object({
+    id: z.string().min(1),
+    company: z.string().trim().min(1, "Company name is required"),
+    roleTitle: z.string().trim().min(1, "Job title is required"),
+    location: z.string().trim().default(""),
+    startDate: AtsMonthYearSchema,
+    endDate: z.union([AtsMonthYearSchema, z.literal("Present")]),
+    isCurrentRole: z.boolean().default(false),
+    /** Optional per-role track override (e.g., an AE documenting an earlier SDR promotion role). */
+    roleTrackOverride: RoleTrackSchema.optional(),
+    /** Compact 1–2 line Scope & Attainment Header rendered BEFORE bullets on the resume. */
+    scopeHeader: ScopeHeaderSchema.default({}),
+    /** 3–5 front-loaded XYZ/CAR bullets (strictly NO STAR). */
+    bullets: z.array(ResumeBulletSchema).default([]),
+    /** Optional Step 9 interview context — stripped before .docx/.pdf/LinkedIn export. */
+    interviewStarNotes: InterviewStarNoteSchema.optional(),
+  })
+  .superRefine((entry, ctx) => {
+    if (entry.isCurrentRole && entry.endDate !== "Present") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "Current roles must use 'Present' as endDate.",
+      });
+    }
+  });
+export type WorkExperienceEntry = z.infer<typeof WorkExperienceEntrySchema>;
+
+export const ContactInfoSchema = z.object({
+  fullName: z.string().trim().min(1, "Full name is required"),
+  email: z.string().trim().email("Valid email required"),
+  phone: z.string().trim().default(""),
+  cityState: z.string().trim().default(""),
+  linkedinUrl: z.string().trim().default(""),
+  portfolioUrl: z.string().trim().default(""),
+});
+
+export const EducationEntrySchema = z.object({
+  id: z.string().min(1),
+  institution: z.string().trim().min(1),
+  degree: z.string().trim().min(1),
+  graduationDate: z.union([AtsMonthYearSchema, z.literal("")]),
+  honorsOrNotes: z.string().trim().default(""),
+});
+
+export const TEMPLATE_IDS = [
+  "ClassicExecutive",
+  "ModernTech",
+  "CorporateStandard",
+  "HybridPivot",
+] as const;
+export type TemplateId = (typeof TEMPLATE_IDS)[number];
+
+/** Pre-2026.2.1 template ids -> current component names (kept so saved drafts still load). */
+const LEGACY_TEMPLATE_IDS: Record<string, TemplateId> = {
+  EXECUTIVE_COMPACT: "ClassicExecutive",
+  MODERN_LINEAR: "ModernTech",
+  CLASSIC_CHRONOLOGICAL: "CorporateStandard",
+  GTM_SCORECARD: "HybridPivot",
+};
+
+export const TemplateIdSchema = z.preprocess(
+  (v) => (typeof v === "string" ? (LEGACY_TEMPLATE_IDS[v] ?? v) : v),
+  z.enum(TEMPLATE_IDS)
+);
+
+export const TemplateSettingsSchema = z.object({
+  templateId: TemplateIdSchema.default("HybridPivot"),
+  fontFamily: AtsSafeFontSchema.default("Calibri"),
+  bodyFontSizePt: z.number().min(10).max(12).default(10.5),
+  marginInches: z.number().min(0.5).max(1.0).default(0.65),
+});
+
+export const ResumeDataSchema = z.object({
+  schemaVersion: z.literal("2026.2").default("2026.2"),
+  roleTrack: RoleTrackSchema.default("ACCOUNT_EXECUTIVE"),
+  targetHeadline: z.string().trim().default(""),
+  executiveSummary: z.string().trim().default(""),
+  contact: ContactInfoSchema,
+  workExperience: z.array(WorkExperienceEntrySchema).default([]),
+  education: z.array(EducationEntrySchema).default([]),
+  skills: z.array(z.string().trim().min(1)).default([]),
+  certifications: z.array(z.string().trim().min(1)).default([]),
+  templateSettings: TemplateSettingsSchema.default({}),
+});
+export type ResumeData = z.infer<typeof ResumeDataSchema>;
+
+// ---------------------------------------------------------------------------
+// 5. ATS-Safe Scope Header Formatter & Export Sanitizer
+// ---------------------------------------------------------------------------
+
+/**
+ * Renders the Scope & Attainment Header (plain text) that sits immediately below the
+ * Role Title / Company / Date line and BEFORE resume bullets.
+ *
+ * Returns 0 or 1 string (the header is one wrapped paragraph: "Scope: ... | Attainment: ...").
+ * Kept as `string[]` so existing callers (Tab 1 live preview) keep working.
+ * The implementation lives in lib/resume/scopeHeader.ts — the single source for templates,
+ * the live preview and both exporters. `scopeHeader.confidentialityMode` is the data-model
+ * field behind the "Mask Raw Dollar Quotas" toggle.
+ */
+export function formatScopeHeaderLines(
+  scopeHeader: ScopeHeader,
+  track: RoleTrack
+): string[] {
+  return buildScopeHeader(scopeHeader, track).lines;
+}
+
+/**
+ * Strips `interviewStarNotes` and raw draft fields so STAR material can NEVER
+ * leak into ATS .docx/.pdf exports or LinkedIn Sync payloads.
+ */
+export function toAtsExportPayload(resume: ResumeData) {
+  return {
+    ...resume,
+    workExperience: resume.workExperience.map(
+      ({ interviewStarNotes: _omitted, ...rest }) => ({
+        ...rest,
+        renderedScopeHeader: formatScopeHeaderLines(
+          rest.scopeHeader,
+          rest.roleTrackOverride ?? resume.roleTrack
+        ),
+        bullets: rest.bullets.map(({ rawText: _draft, ...b }) => b),
+      })
+    ),
+  };
+}
+
+/**
+ * Factory for an empty WorkExperienceEntry — NEVER pre-fills fake % or $ amounts.
+ */
+export function createEmptyWorkExperience(id: string): WorkExperienceEntry {
+  return {
+    id,
+    company: "",
+    roleTitle: "",
+    location: "",
+    startDate: "01/2024",
+    endDate: "Present",
+    isCurrentRole: true,
+    scopeHeader: {
+      segmentOrTerritory: "",
+      targetPersona: "",
+      dealSizeOrBookSummary: "",
+      confidentialityMode: false,
+      sdr: {
+        attainmentCadence: "QUARTERLY",
+        attainmentPeriodLabel: "",
+        quotaMetric: "",
+        pipelineWindowLabel: "",
+        sqoOrMeetingAttainmentPct: null,
+        pipelineSourcedUsd: null,
+        outboundMotionTags: [],
+      },
+      ae: {
+        multiYearAttainment: [],
+        acv: null,
+        acvBand: null,
+        salesCycleLength: "",
+        winRate: null,
+        rankOrClub: "",
+        methodologies: [],
+        tools: [],
+      },
+      cs: {
+        bookSizeArr: null,
+        accountCount: null,
+        nrrPct: null,
+        grrPct: null,
+        logoChurnPct: null,
+        expansionArr: null,
+        scalableSystems: [],
+        tools: [],
+      },
+    },
+    bullets: [
+      {
+        id: `${id}-bullet-1`,
+        rawText: "",
+        framework: "XYZ",
+        finalBullet: "",
+        verifiedMetrics: [],
+      },
+    ],
+    interviewStarNotes: {
+      situation: "",
+      task: "",
+      action: "",
+      result: "",
+      objectionOrFailureLesson: "",
+    },
+  };
+}

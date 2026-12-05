@@ -1,0 +1,1844 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  AE_METHODOLOGIES,
+  AE_TOOLS,
+  CS_SCALABLE_SYSTEMS,
+  CS_TOOLS,
+  RESUME_BULLET_FRAMEWORKS,
+  ROLE_TRACKS,
+  SDR_STACK_TAGS,
+  createEmptyWorkExperience,
+  formatScopeHeaderLines,
+  type AeMethodology,
+  type AeTool,
+  type CsScalableSystem,
+  type CsTool,
+  type ResumeBullet,
+  type ResumeBulletFramework,
+  type ResumeData,
+  type RoleTrack,
+  type SdrStackTag,
+  type WorkExperienceEntry,
+} from "../../lib/schema/resumeSchema";
+import { buildScopeHeader } from "../../lib/resume/scopeHeader";
+import { runCommercialGuardrailScan } from "../../lib/guardrails/commercialScanner";
+import { CommercialGuardrailPanel } from "./CommercialGuardrailPanel";
+
+// ---------------------------------------------------------------------------
+// Role Track Metadata (2026–2027 Scorecard-First Standard)
+// ---------------------------------------------------------------------------
+
+const ROLE_TRACK_META: Record<
+  RoleTrack,
+  { label: string; badge: string; description: string }
+> = {
+  SDR_BDR: {
+    label: "SDR / BDR",
+    badge: "Pipeline & SQO Scorecard",
+    description:
+      "Highlights quarterly/annual SQO or meeting attainment (%), sourced pipeline ($), and modern outbound enrichment/sequencing stack.",
+  },
+  ACCOUNT_EXECUTIVE: {
+    label: "Account Executive",
+    badge: "Multi-Year Quota Scorecard",
+    description:
+      "Highlights multi-year attainment honesty, ACV, cycle length, win rate, stack rank/Club, and deal execution methodologies.",
+  },
+  CUSTOMER_SUCCESS: {
+    label: "Customer Success / AM",
+    badge: "Paired NRR + GRR Scorecard",
+    description:
+      "Highlights ARR book size, account load, paired NRR + GRR churn control, expansion ARR, and scalable CS playbooks.",
+  },
+  GENERAL: {
+    label: "General / Cross-Functional",
+    badge: "Scope & Impact Header",
+    description:
+      "Clean scope header (segment, stakeholders, operational remit) paired with front-loaded Google XYZ and CAR bullets.",
+  },
+};
+
+export interface Tab1MyProfileEditorProps {
+  value: ResumeData;
+  onChange: (updated: ResumeData) => void;
+}
+
+/**
+ * Parses an optional numeric input strictly without fabricating fallback numbers.
+ * Empty string always maps to `null`.
+ */
+function parseOptionalNumber(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : null;
+}
+
+function toggleArrayItem<T extends string>(list: T[], item: T): T[] {
+  return list.includes(item)
+    ? list.filter((entry) => entry !== item)
+    : [...list, item];
+}
+
+export function Tab1MyProfileEditor({
+  value,
+  onChange,
+}: Tab1MyProfileEditorProps) {
+  const [openStarVaultIds, setOpenStarVaultIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [metricDrafts, setMetricDrafts] = useState<Record<string, string>>({});
+
+  // Real-time deterministic Fast-Pass Guardrail Scan (<2ms)
+  const scanResult = useMemo(
+    () =>
+      runCommercialGuardrailScan({
+        roleTrack: value.roleTrack,
+        workExperience: value.workExperience,
+      }),
+    [value.roleTrack, value.workExperience]
+  );
+
+  const updateExperience = (
+    experienceId: string,
+    updater: (exp: WorkExperienceEntry) => WorkExperienceEntry
+  ) => {
+    onChange({
+      ...value,
+      workExperience: value.workExperience.map((exp) =>
+        exp.id === experienceId ? updater(exp) : exp
+      ),
+    });
+  };
+
+  const handleAddAeFiscalYear = (experienceId: string) => {
+    updateExperience(experienceId, (exp) => ({
+      ...exp,
+      scopeHeader: {
+        ...exp.scopeHeader,
+        ae: {
+          ...exp.scopeHeader.ae,
+          multiYearAttainment: [
+            ...exp.scopeHeader.ae.multiYearAttainment,
+            {
+              fiscalYear: "",
+              attainmentPct: null,
+              closedAmount: null,
+              quotaAmount: null,
+            },
+          ],
+        },
+      },
+    }));
+  };
+
+  const handleFocusField = (elementId: string) => {
+    if (typeof document === "undefined") return;
+    const el = document.getElementById(elementId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.focus();
+    }
+  };
+
+  const handleInsertBulletScaffold = (
+    experienceId: string,
+    bulletIndex: number,
+    scaffold: string
+  ) => {
+    updateExperience(experienceId, (exp) => ({
+      ...exp,
+      bullets: exp.bullets.map((b, idx) =>
+        idx === bulletIndex
+          ? {
+              ...b,
+              rawText: b.rawText || b.finalBullet,
+              finalBullet: scaffold,
+            }
+          : b
+      ),
+    }));
+  };
+
+  const handleAddExperience = () => {
+    const nextId = `exp-${Date.now()}`;
+    onChange({
+      ...value,
+      workExperience: [
+        ...value.workExperience,
+        createEmptyWorkExperience(nextId),
+      ],
+    });
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+      {/* 1. Top-of-Tab-1 GTM Role Track Selector */}
+      <section
+        aria-labelledby="role-track-heading"
+        className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Tab 1 · My Profile (2026–2027 Scorecard-First Standard)
+            </span>
+            <h2
+              id="role-track-heading"
+              className="mt-0.5 text-lg font-bold text-slate-900"
+            >
+              Select Target Role Track
+            </h2>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+            100% Single-Column ATS Locked · Zero STAR on Resumes
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {ROLE_TRACKS.map((track) => {
+            const meta = ROLE_TRACK_META[track];
+            const isSelected = value.roleTrack === track;
+            return (
+              <button
+                key={track}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => onChange({ ...value, roleTrack: track })}
+                className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition ${
+                  isSelected
+                    ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                    : "border-slate-200 bg-slate-50/60 text-slate-900 hover:border-slate-300 hover:bg-white"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold">{meta.label}</span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                        isSelected
+                          ? "bg-white/15 text-white"
+                          : "bg-slate-200/80 text-slate-700"
+                      }`}
+                    >
+                      {meta.badge}
+                    </span>
+                  </div>
+                  <p
+                    className={`mt-2 text-xs leading-relaxed ${
+                      isSelected ? "text-slate-200" : "text-slate-600"
+                    }`}
+                  >
+                    {meta.description}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Main Split Grid: Left = Tab 1 Form Editor, Right = Sticky Live Commercial Guardrail Scanner */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          {/* Contact & Target Headline Card */}
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
+              ATS Linear Contact Header (Never Placed in Document Header/Footer)
+            </h3>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Full Name *
+                <input
+                  type="text"
+                  value={value.contact.fullName}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      contact: { ...value.contact, fullName: e.target.value },
+                    })
+                  }
+                  placeholder="Enter full name"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                Target Role Headline
+                <input
+                  type="text"
+                  value={value.targetHeadline}
+                  onChange={(e) =>
+                    onChange({ ...value, targetHeadline: e.target.value })
+                  }
+                  placeholder="Enter target role title"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                Email *
+                <input
+                  type="email"
+                  value={value.contact.email}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      contact: { ...value.contact, email: e.target.value },
+                    })
+                  }
+                  placeholder="name@domain.com"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </label>
+              <label className="block text-xs font-medium text-slate-700">
+                City, State
+                <input
+                  type="text"
+                  value={value.contact.cityState}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      contact: { ...value.contact, cityState: e.target.value },
+                    })
+                  }
+                  placeholder="San Francisco, CA"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* Work Experience Section */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Work Experience & Scope Headers
+              </h3>
+              <p className="text-xs text-slate-500">
+                Each role renders a compact 1–2 line Scope & Attainment Header
+                immediately under your title BEFORE XYZ/CAR bullets.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddExperience}
+              className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              + Add Role
+            </button>
+          </div>
+
+          {value.workExperience.map((exp, expIdx) => {
+            const effectiveTrack = exp.roleTrackOverride ?? value.roleTrack;
+            const previewHeaderLines = formatScopeHeaderLines(
+              exp.scopeHeader,
+              effectiveTrack
+            );
+            const previewWarnings = buildScopeHeader(
+              exp.scopeHeader,
+              effectiveTrack
+            ).warnings;
+            const expFindings =
+              scanResult.findingsByExperienceId[exp.id] ?? [];
+            const isStarOpen = !!openStarVaultIds[exp.id];
+
+            return (
+              <article
+                key={exp.id}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                {/* Role Metadata Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
+                      Role #{expIdx + 1}
+                    </span>
+                    <span className="text-xs font-medium text-slate-500">
+                      Active Scorecard:{" "}
+                      <strong className="text-slate-800">
+                        {ROLE_TRACK_META[effectiveTrack].label}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-medium text-slate-600">
+                      Role Track Override:
+                      <select
+                        value={exp.roleTrackOverride ?? ""}
+                        onChange={(e) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            roleTrackOverride: e.target.value
+                              ? (e.target.value as RoleTrack)
+                              : undefined,
+                          }))
+                        }
+                        className="ml-1.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+                      >
+                        <option value="">
+                          Follow Tab 1 ({ROLE_TRACK_META[value.roleTrack].label})
+                        </option>
+                        {ROLE_TRACKS.map((t) => (
+                          <option key={t} value={t}>
+                            {ROLE_TRACK_META[t].label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Basic Role Fields (MM/YYYY Enforced) */}
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
+                    Role Title *
+                    <input
+                      type="text"
+                      value={exp.roleTitle}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          roleTitle: e.target.value,
+                        }))
+                      }
+                      placeholder="Account Executive"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
+                    Company *
+                    <input
+                      type="text"
+                      value={exp.company}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          company: e.target.value,
+                        }))
+                      }
+                      placeholder="Company Name"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-medium text-slate-700">
+                    Start Date (MM/YYYY) *
+                    <input
+                      type="text"
+                      value={exp.startDate}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          startDate: e.target.value,
+                        }))
+                      }
+                      placeholder="MM/YYYY"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-medium text-slate-700">
+                    End Date (MM/YYYY or Present) *
+                    <input
+                      type="text"
+                      disabled={exp.isCurrentRole}
+                      value={exp.isCurrentRole ? "Present" : exp.endDate}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          endDate: e.target.value,
+                        }))
+                      }
+                      placeholder="MM/YYYY"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100"
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-2 pt-5 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={exp.isCurrentRole}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          isCurrentRole: e.target.checked,
+                          endDate: e.target.checked ? "Present" : "",
+                        }))
+                      }
+                      className="h-4 w-4 rounded border-slate-300"
+                    />
+                    Current Role
+                  </label>
+
+                  <label className="block text-xs font-medium text-slate-700">
+                    Location
+                    <input
+                      type="text"
+                      value={exp.location}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          location: e.target.value,
+                        }))
+                      }
+                      placeholder="City, ST or Remote"
+                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                    />
+                  </label>
+                </div>
+
+                {/* 2. Structured Scope & Attainment Header (Rendered BEFORE Bullets) */}
+                <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                        Scope & Attainment Header (Rendered Before Bullets)
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Gives recruiters instant territory, buyer, and quota
+                        context before reading a single bullet.
+                      </p>
+                    </div>
+
+                    {/* Confidentiality Mode Toggle */}
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={exp.scopeHeader.confidentialityMode}
+                        onChange={(e) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            scopeHeader: {
+                              ...curr.scopeHeader,
+                              confidentialityMode: e.target.checked,
+                            },
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded border-slate-300"
+                      />
+                      <span>Mask Raw Dollar Quotas</span>
+                    </label>
+                  </div>
+
+                  {/* Common Scope Fields */}
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Segment or Territory
+                      <input
+                        type="text"
+                        value={exp.scopeHeader.segmentOrTerritory}
+                        onChange={(e) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            scopeHeader: {
+                              ...curr.scopeHeader,
+                              segmentOrTerritory: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="e.g., Mid-Market · West Coast"
+                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </label>
+
+                    <label className="block text-xs font-medium text-slate-700">
+                      Target Persona
+                      <input
+                        type="text"
+                        value={exp.scopeHeader.targetPersona}
+                        onChange={(e) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            scopeHeader: {
+                              ...curr.scopeHeader,
+                              targetPersona: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="e.g., VP Sales, CRO, RevOps"
+                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </label>
+
+                    <label className="block text-xs font-medium text-slate-700">
+                      Deal Size or Book Summary
+                      <input
+                        type="text"
+                        value={exp.scopeHeader.dealSizeOrBookSummary}
+                        onChange={(e) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            scopeHeader: {
+                              ...curr.scopeHeader,
+                              dealSizeOrBookSummary: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="e.g., Full-Cycle Net-New SaaS"
+                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Track-Specific Fields: SDR_BDR */}
+                  {effectiveTrack === "SDR_BDR" && (
+                    <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Quota Cadence
+                          <select
+                            value={exp.scopeHeader.sdr.attainmentCadence}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  sdr: {
+                                    ...curr.scopeHeader.sdr,
+                                    attainmentCadence: e.target.value as
+                                      | "QUARTERLY"
+                                      | "ANNUAL",
+                                  },
+                                },
+                              }))
+                            }
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          >
+                            <option value="QUARTERLY">Quarterly</option>
+                            <option value="ANNUAL">Annual</option>
+                          </select>
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          SQO / Meeting Attainment (%)
+                          <input
+                            id={`sdr-attainment-input-${exp.id}`}
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={
+                              exp.scopeHeader.sdr.sqoOrMeetingAttainmentPct ?? ""
+                            }
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  sdr: {
+                                    ...curr.scopeHeader.sdr,
+                                    sqoOrMeetingAttainmentPct:
+                                      parseOptionalNumber(e.target.value),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Enter verified %"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Pipeline Sourced ($ USD)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.sdr.pipelineSourcedUsd ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  sdr: {
+                                    ...curr.scopeHeader.sdr,
+                                    pipelineSourcedUsd: parseOptionalNumber(
+                                      e.target.value
+                                    ),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Enter verified $"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Quota Period Label (optional)
+                          <input
+                            type="text"
+                            value={exp.scopeHeader.sdr.attainmentPeriodLabel}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  sdr: {
+                                    ...curr.scopeHeader.sdr,
+                                    attainmentPeriodLabel: e.target.value,
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="e.g., Q3"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          />
+                        </label>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Quota Metric
+                          <select
+                            value={exp.scopeHeader.sdr.quotaMetric}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  sdr: {
+                                    ...curr.scopeHeader.sdr,
+                                    quotaMetric: e.target.value as
+                                      | "SQO"
+                                      | "Meeting"
+                                      | "",
+                                  },
+                                },
+                              }))
+                            }
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          >
+                            <option value="">SQO/Meeting (neutral)</option>
+                            <option value="SQO">SQO</option>
+                            <option value="Meeting">Meeting</option>
+                          </select>
+                        </label>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Pipeline Window (optional)
+                          <input
+                            type="text"
+                            value={exp.scopeHeader.sdr.pipelineWindowLabel}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  sdr: {
+                                    ...curr.scopeHeader.sdr,
+                                    pipelineWindowLabel: e.target.value,
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="e.g., Annual"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                          />
+                        </label>
+                      </div>
+
+                      <div>
+                        <span className="block text-xs font-medium text-slate-700">
+                          Outbound Motion & Stack Tags
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {SDR_STACK_TAGS.map((tag) => {
+                            const active =
+                              exp.scopeHeader.sdr.outboundMotionTags.includes(
+                                tag
+                              );
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() =>
+                                  updateExperience(exp.id, (curr) => ({
+                                    ...curr,
+                                    scopeHeader: {
+                                      ...curr.scopeHeader,
+                                      sdr: {
+                                        ...curr.scopeHeader.sdr,
+                                        outboundMotionTags:
+                                          toggleArrayItem<SdrStackTag>(
+                                            curr.scopeHeader.sdr
+                                              .outboundMotionTags,
+                                            tag
+                                          ),
+                                      },
+                                    },
+                                  }))
+                                }
+                                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                                  active
+                                    ? "border-slate-900 bg-slate-900 text-white"
+                                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Track-Specific Fields: ACCOUNT_EXECUTIVE */}
+                  {effectiveTrack === "ACCOUNT_EXECUTIVE" && (
+                    <div className="mt-4 space-y-4 border-t border-slate-200 pt-3">
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-800">
+                            Multi-Year Quota Attainment Ledger
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddAeFiscalYear(exp.id)}
+                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
+                          >
+                            + Add Fiscal Year
+                          </button>
+                        </div>
+
+                        {exp.scopeHeader.ae.multiYearAttainment.length === 0 ? (
+                          <p className="mt-2 rounded border border-dashed border-slate-300 bg-white p-2.5 text-xs text-slate-500">
+                            No quota years added yet. Click &ldquo;+ Add Fiscal
+                            Year&rdquo; to enter your verified annual or ramp
+                            attainment.
+                          </p>
+                        ) : (
+                          <div className="mt-2 space-y-2">
+                            {exp.scopeHeader.ae.multiYearAttainment.map(
+                              (yr, yrIdx) => (
+                                <div
+                                  key={yrIdx}
+                                  className="grid grid-cols-1 gap-2 rounded border border-slate-200 bg-white p-2.5 sm:grid-cols-9"
+                                >
+                                  <input
+                                    type="text"
+                                    value={yr.fiscalYear}
+                                    onChange={(e) =>
+                                      updateExperience(exp.id, (curr) => {
+                                        const rows = [
+                                          ...curr.scopeHeader.ae
+                                            .multiYearAttainment,
+                                        ];
+                                        rows[yrIdx] = {
+                                          ...rows[yrIdx],
+                                          fiscalYear: e.target.value,
+                                        };
+                                        return {
+                                          ...curr,
+                                          scopeHeader: {
+                                            ...curr.scopeHeader,
+                                            ae: {
+                                              ...curr.scopeHeader.ae,
+                                              multiYearAttainment: rows,
+                                            },
+                                          },
+                                        };
+                                      })
+                                    }
+                                    placeholder="Fiscal Yr (FY25)"
+                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                  />
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    value={yr.attainmentPct ?? ""}
+                                    onChange={(e) =>
+                                      updateExperience(exp.id, (curr) => {
+                                        const rows = [
+                                          ...curr.scopeHeader.ae
+                                            .multiYearAttainment,
+                                        ];
+                                        rows[yrIdx] = {
+                                          ...rows[yrIdx],
+                                          attainmentPct: parseOptionalNumber(
+                                            e.target.value
+                                          ),
+                                        };
+                                        return {
+                                          ...curr,
+                                          scopeHeader: {
+                                            ...curr.scopeHeader,
+                                            ae: {
+                                              ...curr.scopeHeader.ae,
+                                              multiYearAttainment: rows,
+                                            },
+                                          },
+                                        };
+                                      })
+                                    }
+                                    placeholder="Attainment %"
+                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                  />
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    value={yr.closedAmount ?? ""}
+                                    onChange={(e) =>
+                                      updateExperience(exp.id, (curr) => {
+                                        const rows = [
+                                          ...curr.scopeHeader.ae
+                                            .multiYearAttainment,
+                                        ];
+                                        rows[yrIdx] = {
+                                          ...rows[yrIdx],
+                                          closedAmount: parseOptionalNumber(
+                                            e.target.value
+                                          ),
+                                        };
+                                        return {
+                                          ...curr,
+                                          scopeHeader: {
+                                            ...curr.scopeHeader,
+                                            ae: {
+                                              ...curr.scopeHeader.ae,
+                                              multiYearAttainment: rows,
+                                            },
+                                          },
+                                        };
+                                      })
+                                    }
+                                    placeholder="Closed ($)"
+                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                  />
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    value={yr.quotaAmount ?? ""}
+                                    onChange={(e) =>
+                                      updateExperience(exp.id, (curr) => {
+                                        const rows = [
+                                          ...curr.scopeHeader.ae
+                                            .multiYearAttainment,
+                                        ];
+                                        rows[yrIdx] = {
+                                          ...rows[yrIdx],
+                                          quotaAmount: parseOptionalNumber(
+                                            e.target.value
+                                          ),
+                                        };
+                                        return {
+                                          ...curr,
+                                          scopeHeader: {
+                                            ...curr.scopeHeader,
+                                            ae: {
+                                              ...curr.scopeHeader.ae,
+                                              multiYearAttainment: rows,
+                                            },
+                                          },
+                                        };
+                                      })
+                                    }
+                                    placeholder="Quota ($)"
+                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateExperience(exp.id, (curr) => ({
+                                        ...curr,
+                                        scopeHeader: {
+                                          ...curr.scopeHeader,
+                                          ae: {
+                                            ...curr.scopeHeader.ae,
+                                            multiYearAttainment:
+                                              curr.scopeHeader.ae.multiYearAttainment.filter(
+                                                (_, i) => i !== yrIdx
+                                              ),
+                                          },
+                                        },
+                                      }))
+                                    }
+                                    className="rounded border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 sm:col-span-1"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              )
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Masked ACV Band: Min $ (optional)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.ae.acvBand?.minUsd ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => {
+                                const min = parseOptionalNumber(e.target.value);
+                                const max = curr.scopeHeader.ae.acvBand?.maxUsd ?? null;
+                                return {
+                                  ...curr,
+                                  scopeHeader: {
+                                    ...curr.scopeHeader,
+                                    ae: {
+                                      ...curr.scopeHeader.ae,
+                                      acvBand:
+                                        min !== null && max !== null && max > min
+                                          ? { minUsd: min, maxUsd: max }
+                                          : null,
+                                    },
+                                  },
+                                };
+                              })
+                            }
+                            placeholder="auto from ACV"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Masked ACV Band: Max $ (optional)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.ae.acvBand?.maxUsd ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => {
+                                const max = parseOptionalNumber(e.target.value);
+                                const min = curr.scopeHeader.ae.acvBand?.minUsd ?? null;
+                                return {
+                                  ...curr,
+                                  scopeHeader: {
+                                    ...curr.scopeHeader,
+                                    ae: {
+                                      ...curr.scopeHeader.ae,
+                                      acvBand:
+                                        min !== null && max !== null && max > min
+                                          ? { minUsd: min, maxUsd: max }
+                                          : null,
+                                    },
+                                  },
+                                };
+                              })
+                            }
+                            placeholder="auto from ACV"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Avg ACV ($ USD)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.ae.acv ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  ae: {
+                                    ...curr.scopeHeader.ae,
+                                    acv: parseOptionalNumber(e.target.value),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Verified ACV $"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Sales Cycle Length
+                          <input
+                            type="text"
+                            value={exp.scopeHeader.ae.salesCycleLength}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  ae: {
+                                    ...curr.scopeHeader.ae,
+                                    salesCycleLength: e.target.value,
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="e.g., 45–90 days"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Win Rate (%)
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="any"
+                            value={exp.scopeHeader.ae.winRate ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  ae: {
+                                    ...curr.scopeHeader.ae,
+                                    winRate: parseOptionalNumber(e.target.value),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Verified %"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Stack Rank / Club
+                          <input
+                            type="text"
+                            value={exp.scopeHeader.ae.rankOrClub}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  ae: {
+                                    ...curr.scopeHeader.ae,
+                                    rankOrClub: e.target.value,
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="President's Club / Rank"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <span className="block text-xs font-medium text-slate-700">
+                            Sales Methodologies
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {AE_METHODOLOGIES.map((m) => {
+                              const active =
+                                exp.scopeHeader.ae.methodologies.includes(m);
+                              return (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() =>
+                                    updateExperience(exp.id, (curr) => ({
+                                      ...curr,
+                                      scopeHeader: {
+                                        ...curr.scopeHeader,
+                                        ae: {
+                                          ...curr.scopeHeader.ae,
+                                          methodologies:
+                                            toggleArrayItem<AeMethodology>(
+                                              curr.scopeHeader.ae.methodologies,
+                                              m
+                                            ),
+                                        },
+                                      },
+                                    }))
+                                  }
+                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                                    active
+                                      ? "border-slate-900 bg-slate-900 text-white"
+                                      : "border-slate-300 bg-white text-slate-700"
+                                  }`}
+                                >
+                                  {m}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-xs font-medium text-slate-700">
+                            Revenue Intelligence & CRM Tools
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {AE_TOOLS.map((tool) => {
+                              const active =
+                                exp.scopeHeader.ae.tools.includes(tool);
+                              return (
+                                <button
+                                  key={tool}
+                                  type="button"
+                                  onClick={() =>
+                                    updateExperience(exp.id, (curr) => ({
+                                      ...curr,
+                                      scopeHeader: {
+                                        ...curr.scopeHeader,
+                                        ae: {
+                                          ...curr.scopeHeader.ae,
+                                          tools: toggleArrayItem<AeTool>(
+                                            curr.scopeHeader.ae.tools,
+                                            tool
+                                          ),
+                                        },
+                                      },
+                                    }))
+                                  }
+                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                                    active
+                                      ? "border-slate-900 bg-slate-900 text-white"
+                                      : "border-slate-300 bg-white text-slate-700"
+                                  }`}
+                                >
+                                  {tool}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Track-Specific Fields: CUSTOMER_SUCCESS */}
+                  {effectiveTrack === "CUSTOMER_SUCCESS" && (
+                    <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Book Size ARR ($)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.cs.bookSizeArr ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  cs: {
+                                    ...curr.scopeHeader.cs,
+                                    bookSizeArr: parseOptionalNumber(
+                                      e.target.value
+                                    ),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Verified $"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Accounts
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={exp.scopeHeader.cs.accountCount ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  cs: {
+                                    ...curr.scopeHeader.cs,
+                                    accountCount: parseOptionalNumber(
+                                      e.target.value
+                                    ),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Count"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          NRR (%)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.cs.nrrPct ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  cs: {
+                                    ...curr.scopeHeader.cs,
+                                    nrrPct: parseOptionalNumber(e.target.value),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Verified %"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          GRR (%)
+                          <input
+                            id={`grr-pct-input-${exp.id}`}
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="any"
+                            value={exp.scopeHeader.cs.grrPct ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  cs: {
+                                    ...curr.scopeHeader.cs,
+                                    grrPct: parseOptionalNumber(e.target.value),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Max 100%"
+                            className={`mt-1 w-full rounded-md border bg-white px-2 py-1.5 text-xs ${
+                              exp.scopeHeader.cs.nrrPct !== null &&
+                              exp.scopeHeader.cs.grrPct === null
+                                ? "border-amber-500 ring-1 ring-amber-400"
+                                : "border-slate-300"
+                            }`}
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Logo Churn (%)
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="any"
+                            value={exp.scopeHeader.cs.logoChurnPct ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  cs: {
+                                    ...curr.scopeHeader.cs,
+                                    logoChurnPct: parseOptionalNumber(
+                                      e.target.value
+                                    ),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Verified %"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-700">
+                          Expansion ARR ($)
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={exp.scopeHeader.cs.expansionArr ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                scopeHeader: {
+                                  ...curr.scopeHeader,
+                                  cs: {
+                                    ...curr.scopeHeader.cs,
+                                    expansionArr: parseOptionalNumber(
+                                      e.target.value
+                                    ),
+                                  },
+                                },
+                              }))
+                            }
+                            placeholder="Verified $"
+                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <span className="block text-xs font-medium text-slate-700">
+                            Scalable Systems Built
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {CS_SCALABLE_SYSTEMS.map((sys) => {
+                              const active =
+                                exp.scopeHeader.cs.scalableSystems.includes(
+                                  sys
+                                );
+                              return (
+                                <button
+                                  key={sys}
+                                  type="button"
+                                  onClick={() =>
+                                    updateExperience(exp.id, (curr) => ({
+                                      ...curr,
+                                      scopeHeader: {
+                                        ...curr.scopeHeader,
+                                        cs: {
+                                          ...curr.scopeHeader.cs,
+                                          scalableSystems:
+                                            toggleArrayItem<CsScalableSystem>(
+                                              curr.scopeHeader.cs
+                                                .scalableSystems,
+                                              sys
+                                            ),
+                                        },
+                                      },
+                                    }))
+                                  }
+                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                                    active
+                                      ? "border-slate-900 bg-slate-900 text-white"
+                                      : "border-slate-300 bg-white text-slate-700"
+                                  }`}
+                                >
+                                  {sys}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="block text-xs font-medium text-slate-700">
+                            CS Platforms & Tools
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {CS_TOOLS.map((tool) => {
+                              const active =
+                                exp.scopeHeader.cs.tools.includes(tool);
+                              return (
+                                <button
+                                  key={tool}
+                                  type="button"
+                                  onClick={() =>
+                                    updateExperience(exp.id, (curr) => ({
+                                      ...curr,
+                                      scopeHeader: {
+                                        ...curr.scopeHeader,
+                                        cs: {
+                                          ...curr.scopeHeader.cs,
+                                          tools: toggleArrayItem<CsTool>(
+                                            curr.scopeHeader.cs.tools,
+                                            tool
+                                          ),
+                                        },
+                                      },
+                                    }))
+                                  }
+                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                                    active
+                                      ? "border-slate-900 bg-slate-900 text-white"
+                                      : "border-slate-300 bg-white text-slate-700"
+                                  }`}
+                                >
+                                  {tool}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Live ATS Plain-Text Preview of the Rendered Scope Header */}
+                  <div className="mt-3 rounded border border-slate-200 bg-white px-3 py-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Live ATS Scope Header Preview (Prints Above Bullets):
+                    </span>
+                    {previewHeaderLines.length > 0 ? (
+                      <div className="mt-1 space-y-0.5 font-serif text-xs italic text-slate-800">
+                        {previewHeaderLines.map((line, i) => (
+                          <p key={i}>{line}</p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-slate-400">
+                        Fill scope or attainment fields above to render your
+                        1–2 line pre-bullet scorecard header.
+                      </p>
+                    )}
+                    {previewWarnings.length > 0 && (
+                      <ul className="mt-2 space-y-1">
+                        {previewWarnings.map((w, i) => (
+                          <li
+                            key={`${w.code}-${i}`}
+                            className={`rounded px-2 py-1 text-[11px] ${
+                              w.severity === "warn"
+                                ? "bg-amber-50 text-amber-900"
+                                : "bg-sky-50 text-sky-900"
+                            }`}
+                          >
+                            {w.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
+                {/* Inline Guardrail Banner for This Role */}
+                {expFindings.length > 0 && (
+                  <div className="mt-4 space-y-1.5">
+                    {expFindings.map((f) => (
+                      <div
+                        key={f.id}
+                        className={`rounded-md border px-3 py-2 text-xs ${
+                          f.severity === "WARNING"
+                            ? "border-amber-300 bg-amber-50 text-amber-950"
+                            : "border-sky-200 bg-sky-50 text-sky-950"
+                        }`}
+                      >
+                        <strong className="font-semibold">{f.title}: </strong>
+                        <span>{f.message}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* 3. Resume Bullets (Strictly XYZ | CAR — STAR Banned) */}
+                <div className="mt-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                        Resume Bullets (3–5 Front-Loaded Outcomes · Max 28 Words)
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Strictly locked to{" "}
+                        <strong className="text-slate-700">XYZ</strong> (metric
+                        wins) or <strong className="text-slate-700">CAR</strong>{" "}
+                        (qualitative/playbook wins). STAR is banned from
+                        resumes.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          bullets: [
+                            ...curr.bullets,
+                            {
+                              id: `${exp.id}-bullet-${curr.bullets.length + 1}`,
+                              rawText: "",
+                              framework: "XYZ",
+                              finalBullet: "",
+                              verifiedMetrics: [],
+                            },
+                          ],
+                        }))
+                      }
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                    >
+                      + Add XYZ / CAR Bullet
+                    </button>
+                  </div>
+
+                  {exp.bullets.map((bullet: ResumeBullet, bIdx: number) => {
+                    const textVal = bullet.finalBullet || bullet.rawText;
+                    const wordCount = textVal
+                      .trim()
+                      .split(/\s+/)
+                      .filter(Boolean).length;
+                    const metricKey = `${exp.id}-${bIdx}`;
+                    const metricInput = metricDrafts[metricKey] ?? "";
+
+                    return (
+                      <div
+                        key={bullet.id ?? bIdx}
+                        className="rounded-lg border border-slate-200 bg-white p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-700">
+                              Bullet #{bIdx + 1}
+                            </span>
+                            <div
+                              role="group"
+                              aria-label="Resume Bullet Framework"
+                              className="inline-flex rounded-md border border-slate-300 p-0.5"
+                            >
+                              {RESUME_BULLET_FRAMEWORKS.map((fw) => (
+                                <button
+                                  key={fw}
+                                  type="button"
+                                  onClick={() =>
+                                    updateExperience(exp.id, (curr) => ({
+                                      ...curr,
+                                      bullets: curr.bullets.map((b, i) =>
+                                        i === bIdx
+                                          ? {
+                                              ...b,
+                                              framework:
+                                                fw as ResumeBulletFramework,
+                                            }
+                                          : b
+                                      ),
+                                    }))
+                                  }
+                                  className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                                    bullet.framework === fw
+                                      ? "bg-slate-900 text-white"
+                                      : "text-slate-600 hover:bg-slate-100"
+                                  }`}
+                                >
+                                  {fw === "XYZ"
+                                    ? "XYZ (Accomplished X as measured by Y by doing Z)"
+                                    : "CAR (Challenge → Action → Result)"}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <span
+                            className={`text-[11px] font-medium ${
+                              wordCount > 28
+                                ? "font-bold text-amber-700"
+                                : "text-slate-500"
+                            }`}
+                          >
+                            {wordCount}/28 words
+                          </span>
+                        </div>
+
+                        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <label className="block text-[11px] font-medium text-slate-600">
+                            Raw Draft / Brain Dump (Not Exported)
+                            <textarea
+                              rows={2}
+                              value={bullet.rawText}
+                              onChange={(e) =>
+                                updateExperience(exp.id, (curr) => ({
+                                  ...curr,
+                                  bullets: curr.bullets.map((b, i) =>
+                                    i === bIdx
+                                      ? { ...b, rawText: e.target.value }
+                                      : b
+                                  ),
+                                }))
+                              }
+                              placeholder="Jot down what you did and your real outcome..."
+                              className="mt-1 w-full rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-800"
+                            />
+                          </label>
+
+                          <label className="block text-[11px] font-medium text-slate-700">
+                            Final ATS Resume Bullet ({bullet.framework})
+                            <textarea
+                              id={`bullet-final-${exp.id}-${bIdx}`}
+                              rows={2}
+                              value={bullet.finalBullet}
+                              onChange={(e) =>
+                                updateExperience(exp.id, (curr) => ({
+                                  ...curr,
+                                  bullets: curr.bullets.map((b, i) =>
+                                    i === bIdx
+                                      ? { ...b, finalBullet: e.target.value }
+                                      : b
+                                  ),
+                                }))
+                              }
+                              placeholder={
+                                bullet.framework === "XYZ"
+                                  ? "Front-load outcome X, quantified by Y, achieved by executing Z..."
+                                  : "Front-load playbook outcome resolving challenge C via action A..."
+                              }
+                              className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-xs text-slate-900"
+                            />
+                          </label>
+                        </div>
+
+                        {/* Verified Metrics Tag Lock */}
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            Verified Metrics:
+                          </span>
+                          {bullet.verifiedMetrics.map((metric, mIdx) => (
+                            <span
+                              key={mIdx}
+                              className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-emerald-200"
+                            >
+                              {metric}
+                              <button
+                                type="button"
+                                aria-label={`Remove verified metric ${metric}`}
+                                onClick={() =>
+                                  updateExperience(exp.id, (curr) => ({
+                                    ...curr,
+                                    bullets: curr.bullets.map((b, i) =>
+                                      i === bIdx
+                                        ? {
+                                            ...b,
+                                            verifiedMetrics:
+                                              b.verifiedMetrics.filter(
+                                                (_, idx) => idx !== mIdx
+                                              ),
+                                          }
+                                        : b
+                                    ),
+                                  }))
+                                }
+                                className="text-emerald-600 hover:text-emerald-900"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={metricInput}
+                              onChange={(e) =>
+                                setMetricDrafts((prev) => ({
+                                  ...prev,
+                                  [metricKey]: e.target.value,
+                                }))
+                              }
+                              placeholder="Add verified metric..."
+                              className="rounded border border-slate-300 px-2 py-0.5 text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const trimmed = metricInput.trim();
+                                if (!trimmed) return;
+                                updateExperience(exp.id, (curr) => ({
+                                  ...curr,
+                                  bullets: curr.bullets.map((b, i) =>
+                                    i === bIdx
+                                      ? {
+                                          ...b,
+                                          verifiedMetrics: [
+                                            ...b.verifiedMetrics,
+                                            trimmed,
+                                          ],
+                                        }
+                                      : b
+                                  ),
+                                }));
+                                setMetricDrafts((prev) => ({
+                                  ...prev,
+                                  [metricKey]: "",
+                                }));
+                              }}
+                              className="rounded bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-300"
+                            >
+                              + Lock Metric
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* 4. Isolated Step 9 Behavioral Interview STAR Vault (Never Exported to Resume) */}
+                <div className="mt-5 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenStarVaultIds((prev) => ({
+                        ...prev,
+                        [exp.id]: !prev[exp.id],
+                      }))
+                    }
+                    className="flex w-full items-center justify-between text-left"
+                  >
+                    <div>
+                      <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-900">
+                        Step 9 Behavioral Interview Vault (Optional)
+                      </span>
+                      <p className="mt-1 text-xs font-semibold text-slate-800">
+                        Private STAR Story Notes — Strictly Excluded from ATS
+                        Resumes & LinkedIn Sync
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-indigo-800">
+                      {isStarOpen ? "Hide Vault ▲" : "Open Vault ▼"}
+                    </span>
+                  </button>
+
+                  {isStarOpen && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-indigo-100 pt-3 sm:grid-cols-2">
+                      {(
+                        [
+                          ["situation", "Situation (Deal/Account Context)"],
+                          ["task", "Task (Commercial Stakes / Obstacle)"],
+                          ["action", "Action (Playbook / Execution)"],
+                          ["result", "Spoken Result & Takeaway"],
+                        ] as const
+                      ).map(([fieldKey, label]) => (
+                        <label
+                          key={fieldKey}
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          {label}
+                          <textarea
+                            rows={2}
+                            value={exp.interviewStarNotes?.[fieldKey] ?? ""}
+                            onChange={(e) =>
+                              updateExperience(exp.id, (curr) => ({
+                                ...curr,
+                                interviewStarNotes: {
+                                  situation:
+                                    curr.interviewStarNotes?.situation ?? "",
+                                  task: curr.interviewStarNotes?.task ?? "",
+                                  action: curr.interviewStarNotes?.action ?? "",
+                                  result: curr.interviewStarNotes?.result ?? "",
+                                  objectionOrFailureLesson:
+                                    curr.interviewStarNotes
+                                      ?.objectionOrFailureLesson ?? "",
+                                  [fieldKey]: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Saved exclusively for Step 9 60–90s spoken interview scripts..."
+                            className="mt-1 w-full rounded border border-indigo-200 bg-white p-2 text-xs text-slate-900"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Sticky Right Column: Live Commercial Guardrail Scanner */}
+        <div className="lg:sticky lg:top-6 lg:col-span-4">
+          <CommercialGuardrailPanel
+            scanResult={scanResult}
+            onAddAeFiscalYear={handleAddAeFiscalYear}
+            onFocusField={handleFocusField}
+            onInsertBulletScaffold={handleInsertBulletScaffold}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
