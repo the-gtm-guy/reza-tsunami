@@ -4,12 +4,14 @@ import { ResumeDataSchema, type ResumeData } from "../schema/resumeSchema.ts";
 import { preflightForTailoring } from "../export/preflight.ts";
 import {
   TargetJobInputSchema,
+  mergeTargetProfileIntoInput,
   projectForTailoring,
   sourceDigest,
   versionForWin,
   type TailorResult,
   type TailorProposal,
 } from "./contract.ts";
+import { TargetCompanyProfileSchema } from "../target/schema.ts";
 import { choicesForWin, verifyClaim } from "./evidence.ts";
 import { auditRhythm } from "./audit.ts";
 import { configuredRanker, type Ranker, type RankPacket } from "./model.ts";
@@ -20,6 +22,8 @@ const requestSchema = z
   .object({
     resume: ResumeDataSchema,
     target: TargetJobInputSchema,
+    /** Optional analyzed TargetCompanyProfile used strictly as relevance/prioritization context — never candidate evidence. */
+    targetProfile: TargetCompanyProfileSchema.optional(),
     maskCurrent: z.boolean().default(false),
     edit: z
       .object({
@@ -117,7 +121,8 @@ export async function handleTailor(
       { error: "Check the profile, target fields and proposal identifiers." },
       422,
     );
-  const { resume: input, target, maskCurrent, edit } = parsed.data;
+  const { resume: input, target: rawTarget, targetProfile, maskCurrent, edit } = parsed.data;
+  const target = mergeTargetProfileIntoInput(rawTarget, targetProfile);
   const preflight = preflightForTailoring(input);
   if (!preflight.ok)
     return json(

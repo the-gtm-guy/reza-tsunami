@@ -87,6 +87,7 @@ export function atsClue(url: string) {
     ["greenhouse.com", "Greenhouse"],
     ["lever.co", "Lever"],
     ["icims.com", "iCIMS"],
+    ["smartrecruiters.com", "SmartRecruiters"],
   ])
     if (host === suffix || host.endsWith(`.${suffix}`)) return ats;
   return null;
