@@ -262,6 +262,14 @@ export const ResumeBulletSchema = z.object({
   framework: ResumeBulletFrameworkSchema.default("XYZ"),
   finalBullet: z.string().trim().default(""),
   verifiedMetrics: z.array(z.string().trim().min(1)).default([]),
+  /** Private, explicit per-win attestation. Never derived from the draft, scorecard or JD. */
+  confirmedWin: z.object({
+    outcome: z.string().trim(),
+    coreKpi: z.string().trim(),
+    action: z.string().trim(),
+    tools: z.array(z.string().trim().min(1)),
+    category: z.enum(["outcome", "playbook", "process", "health-system", "turnaround"]),
+  }).strict().optional(),
 });
 export type ResumeBullet = z.infer<typeof ResumeBulletSchema>;
 
@@ -436,7 +444,7 @@ export function toAtsExportPayload(resume: ResumeData) {
           rest.scopeHeader,
           rest.roleTrackOverride ?? resume.roleTrack
         ),
-        bullets: rest.bullets.map(({ rawText: _draft, ...b }) => b),
+        bullets: rest.bullets.map(({ rawText: _draft, confirmedWin: _win, ...b }) => b),
       })
     ),
   };

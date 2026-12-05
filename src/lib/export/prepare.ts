@@ -1,3 +1,4 @@
+import { withoutContactChannels } from "./privacy.ts";
 import { ResumeDataSchema, type ResumeData } from "../schema/resumeSchema.ts";
 import { applyEffectiveMasks } from "../resume/mask.ts";
 import { buildResumeBlocks } from "./resumeBlocks.ts";
@@ -69,7 +70,7 @@ export function prepareExport(body: ExportRequestBody | null): Prepared {
     ...parsed.data,
     workExperience: parsed.data.workExperience.map(({ interviewStarNotes: _notes, ...e }) => ({
       ...e,
-      bullets: e.bullets.map((b) => ({ ...b, rawText: "" })),
+      bullets: e.bullets.map(({ confirmedWin: _proof, ...b }) => ({ ...b, verifiedMetrics: [], rawText: "" })),
     })),
   };
 
@@ -86,7 +87,7 @@ export function prepareExport(body: ExportRequestBody | null): Prepared {
     };
   }
 
-  const resume = applyEffectiveMasks(minimized, maskCurrentRoles);
+  const resume = withoutContactChannels(applyEffectiveMasks(minimized, maskCurrentRoles));
   return {
     ok: true,
     resume,

@@ -20,9 +20,12 @@ export interface ExportRequestOptions {
 export function toExportRequestResume(resume: ResumeData): ResumeData {
   return {
     ...resume,
+    // Full name renders; email preserves the canonical validation / legacy demo gate.
+    // The other private contact channels serve no purpose in a download request.
+    contact: { ...resume.contact, phone:'', cityState:'', linkedinUrl:'', portfolioUrl:'' },
     workExperience: resume.workExperience.map(({ interviewStarNotes: _notes, ...entry }) => ({
       ...entry,
-      bullets: entry.bullets.map((b) => ({ ...b, rawText: "" })),
+      bullets: entry.bullets.map(({ confirmedWin: _proof, ...b }) => ({ ...b, verifiedMetrics: [], rawText: "" })),
     })),
   };
 }

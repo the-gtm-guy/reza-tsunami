@@ -146,13 +146,15 @@ test("3j. A GENERAL role exports with its Metrics line in every template, both f
   for (const id of TEMPLATE_IDS) {
     const resume = structuredClone(r);
     resume.templateSettings.templateId = id;
-    const seq = expectedSequence(buildResumeBlocks(resume).blocks);
+    // The privacy projection omits contact channels from both downloads, not the display name.
+    const seq = expectedSequence(buildResumeBlocks(resume).blocks.filter(b => b.kind !== "contact"));
     assert.ok(seq.includes(expected));
     for (const kind of ["docx", "pdf"] as const) {
       const res = await postExport(kind, { resume });
       assert.equal(res.status, 200, `${id} ${kind}`);
       const bytes = await bytesOf(res);
       const text = kind === "docx" ? await docxText(bytes) : await pdfText(bytes);
+      assert.ok(!text.includes(resume.contact.email), `${id} ${kind}: private contact omitted`);
       assert.equal(firstMissingInOrder(text, seq), null, `${id} ${kind}`);
       assert.ok(norm(text).includes(expected), `${id} ${kind}`);
     }

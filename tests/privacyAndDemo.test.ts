@@ -213,3 +213,9 @@ test("4k. requestExport maps every server outcome (ok / preflight / schema / pdf
   assert.equal(invalid.status, "invalid");
   if (invalid.status === "invalid") assert.match(invalid.message, /contact\.fullName|contact\.email/);
 });
+
+test('download requests omit non-rendered phone, location, and links but preserve demo detection',()=>{
+ const r=userSample();r.contact.phone='private-phone-canary';r.contact.portfolioUrl='private-portfolio-canary';r.contact.linkedinUrl='private-link-canary';r.contact.cityState='private-city-canary';
+ const body=buildExportRequestBody(r);assert.doesNotMatch(body,/private-(phone|portfolio|link|city)-canary/);assert.equal(r.contact.phone,'private-phone-canary');
+ assert.equal(isDemoProfile(toExportRequestResume(makeSampleResume())),true);
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BULLET_WORDS, countBulletWords } from "../resume/bulletLength.ts";
 import { findStarNarrative } from "../resume/bulletChecks.ts";
 import type {
   ResumeData,
@@ -288,11 +289,11 @@ export function scanWorkExperienceFastPass(
       }
     }
 
-    // Check word count (>28 words) or STAR narrative prose leaking into resume bullets
-    const wordCount = textToInspect.split(/\s+/).filter(Boolean).length;
+    // Check the shared word ceiling or STAR narrative prose leaking into resume bullets
+    const wordCount = countBulletWords(textToInspect);
     const starText = findStarNarrative(textToInspect);
     const starMatch = starText ? [starText] : null;
-    if (starMatch || wordCount > 28) {
+    if (starMatch || wordCount > MAX_BULLET_WORDS) {
       findings.push({
         id: `${entry.id}-bullet-${index}-star-or-length`,
         experienceId: entry.id,
@@ -302,10 +303,10 @@ export function scanWorkExperienceFastPass(
         severity: "CREDIBILITY_TIP",
         title: starMatch
           ? "STAR Narrative Opener Detected in Resume Bullet"
-          : `Bullet Length (${wordCount} words) Exceeds 28-Word Scorecard Target`,
+          : `Bullet Length (${wordCount} words) Exceeds ${MAX_BULLET_WORDS}-Word Scorecard Target`,
         message: starMatch
           ? `"${starMatch[0]}" uses spoken STAR storytelling. Move situational context to Step 9 Interview STAR Notes and front-load the commercial result using XYZ or CAR.`
-          : "2026–2027 GTM hiring managers scan bullets in ~6 seconds. Trim below 28 words and move situational backstory into Step 9 Interview STAR Notes.",
+          : `Trim to ${MAX_BULLET_WORDS} words or fewer and move situational backstory into Step 9 Interview STAR Notes.`,
         matchedSnippet: starMatch ? starMatch[0] : `${wordCount} words`,
         source: "FAST_PASS",
       });
