@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { findStarNarrative } from "../resume/bulletChecks.ts";
 import type {
   ResumeData,
   RoleTrack,
@@ -103,8 +104,12 @@ const ACTIVITY_AND_FLUFF_PATTERNS: ActivityPatternRule[] = [
   },
 ];
 
-const STAR_PROSE_LEAK_REGEX =
-  /\b(?:when\s+faced\s+with|in\s+a\s+situation\s+where|my\s+task\s+was\s+to|was\s+tasked\s+with|as\s+a\s+result\s+of\s+these\s+efforts)\b/i;
+/**
+ * GENERAL (non-sales) roles anchor outcomes to their own domain measures instead of pipeline or
+ * revenue words, so "ran discovery calls … cut order cycle time 18%" is not flagged as activity-only.
+ */
+const GENERAL_DOMAIN_ANCHOR_REGEX =
+  /\b(?:cycle time|lead time|turnaround|latency|uptime|sla|throughput|defects?|error rate|incidents?|backlog|resolution time|on-time|accuracy|utilization|cost|savings?|hours|days|minutes|ms)\b/i;
 
 // ---------------------------------------------------------------------------
 // 3. Date Tenure Helper (Strict MM/YYYY -> Months)
@@ -247,7 +252,9 @@ export function scanWorkExperienceFastPass(
     const textToInspect = (bullet.finalBullet || bullet.rawText).trim();
     if (!textToInspect) return;
 
-    const hasCommercialOutcome = COMMERCIAL_OUTCOME_ANCHOR_REGEX.test(textToInspect);
+    const hasCommercialOutcome =
+      COMMERCIAL_OUTCOME_ANCHOR_REGEX.test(textToInspect) ||
+      (effectiveTrack === "GENERAL" && GENERAL_DOMAIN_ANCHOR_REGEX.test(textToInspect));
 
     for (const pattern of ACTIVITY_AND_FLUFF_PATTERNS) {
       const match = pattern.regex.exec(textToInspect);
@@ -283,7 +290,8 @@ export function scanWorkExperienceFastPass(
 
     // Check word count (>28 words) or STAR narrative prose leaking into resume bullets
     const wordCount = textToInspect.split(/\s+/).filter(Boolean).length;
-    const starMatch = STAR_PROSE_LEAK_REGEX.exec(textToInspect);
+    const starText = findStarNarrative(textToInspect);
+    const starMatch = starText ? [starText] : null;
     if (starMatch || wordCount > 28) {
       findings.push({
         id: `${entry.id}-bullet-${index}-star-or-length`,

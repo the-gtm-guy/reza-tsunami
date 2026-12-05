@@ -17,7 +17,7 @@ import type {
 } from "../schema/resumeSchema";
 import {
   buildScopeHeader,
-  containsDollarFigure,
+  findRawDollarFigures,
   type ScopeHeaderSegment,
   type ScopeHeaderWarning,
 } from "../resume/scopeHeader.ts";
@@ -115,6 +115,21 @@ export function roleLeft(entry: WorkExperienceEntry): string {
     .join(" | ");
 }
 
+/** One physical line: newlines, tabs and runs of spaces become single spaces (rendering only). */
+export const oneLine = (s: string) => s.replace(/[\r\n\t\v\f\u2028\u2029]+/g, " ").replace(/ {2,}/g, " ").trim();
+
+function normalizeBlock(b: Block): Block {
+  switch (b.kind) {
+    case "role":
+    case "entry":
+      return { ...b, left: oneLine(b.left), right: oneLine(b.right) };
+    case "scope":
+      return { ...b, text: oneLine(b.text), segments: b.segments.map((g) => ({ ...g, value: oneLine(g.value) })) };
+    default:
+      return { ...b, text: oneLine(b.text) };
+  }
+}
+
 export interface BuiltBlocks {
   blocks: Block[];
   /** Header warnings across all roles, for the preview UI. */
@@ -125,31 +140,32 @@ export function buildResumeBlocks(resume: ResumeData): BuiltBlocks {
   const layout = TEMPLATE_LAYOUTS[resume.templateSettings.templateId];
   const blocks: Block[] = [];
   const warnings: BuiltBlocks["warnings"] = [];
+  const push = (b: Block) => void blocks.push(normalizeBlock(b));
 
-  blocks.push({ kind: "name", text: resume.contact.fullName });
-  if (resume.targetHeadline) blocks.push({ kind: "headline", text: resume.targetHeadline });
+  push({ kind: "name", text: resume.contact.fullName });
+  if (resume.targetHeadline) push({ kind: "headline", text: resume.targetHeadline });
   const contact = contactLine(resume);
-  if (contact) blocks.push({ kind: "contact", text: contact });
+  if (contact) push({ kind: "contact", text: contact });
 
   for (const section of layout.sectionOrder) {
     switch (section) {
       case "summary":
         if (resume.executiveSummary) {
-          blocks.push({ kind: "heading", text: SECTION_TITLES.summary });
-          blocks.push({ kind: "paragraph", text: resume.executiveSummary });
+          push({ kind: "heading", text: SECTION_TITLES.summary });
+          push({ kind: "paragraph", text: resume.executiveSummary });
         }
         break;
       case "skills":
         if (resume.skills.length) {
-          blocks.push({ kind: "heading", text: SECTION_TITLES.skills });
-          blocks.push({ kind: "line", text: resume.skills.join(", ") });
+          push({ kind: "heading", text: SECTION_TITLES.skills });
+          push({ kind: "line", text: resume.skills.join(", ") });
         }
         break;
       case "experience":
         if (resume.workExperience.length) {
-          blocks.push({ kind: "heading", text: SECTION_TITLES.experience });
+          push({ kind: "heading", text: SECTION_TITLES.experience });
           for (const entry of resume.workExperience) {
-            blocks.push({
+            push({
               kind: "role",
               left: roleLeft(entry),
               right: dateRange(entry),
@@ -160,17 +176,24 @@ export function buildResumeBlocks(resume: ResumeData): BuiltBlocks {
               warnings.push({ ...w, roleLabel: `${entry.roleTitle} @ ${entry.company}` });
             }
             if (header.text) {
-              blocks.push({ kind: "scope", segments: header.segments, text: header.text });
+              push({ kind: "scope", segments: header.segments, text: header.text });
             }
             // The mask only rewrites the header. Never edit the user's own bullets silently
-            // (zero-fabrication rule); warn so the leak is fixed through the approve-diff flow.
+            // (zero-fabrication rule). This is a preview-time hint; the export preflight
+            // (lib/export/preflight.ts) is the hard gate and withholds the download.
             if (header.masked) {
               for (const b of entry.bullets) {
-                if (b.finalBullet && containsDollarFigure(b.finalBullet)) {
+                if (
+                  b.finalBullet &&
+                  findRawDollarFigures(
+                    b.finalBullet,
+                    roleTrackFor(resume, entry) === "ACCOUNT_EXECUTIVE" ? entry.scopeHeader.ae.acvBand : null
+                  ).length > 0
+                ) {
                   warnings.push({
                     code: "MASK_BULLET_DOLLARS",
                     severity: "warn",
-                    message: `A bullet still shows a $ figure while Mask Raw Dollar Quotas is on: "${b.finalBullet.trim().slice(0, 60)}…" Rewrite it with percentages before sending.`,
+                    message: `A bullet still shows a $ figure while Mask Raw Dollar Quotas is on: "${b.finalBullet.trim().slice(0, 60)}…" Rewrite it with percentages — export is blocked until you do.`,
                     roleLabel: `${entry.roleTitle} @ ${entry.company}`,
                   });
                 }
@@ -178,28 +201,28 @@ export function buildResumeBlocks(resume: ResumeData): BuiltBlocks {
             }
             for (const b of entry.bullets) {
               const text = b.finalBullet.trim(); // never rawText, never STAR notes
-              if (text) blocks.push({ kind: "bullet", text });
+              if (text) push({ kind: "bullet", text });
             }
           }
         }
         break;
       case "education":
         if (resume.education.length) {
-          blocks.push({ kind: "heading", text: SECTION_TITLES.education });
+          push({ kind: "heading", text: SECTION_TITLES.education });
           for (const ed of resume.education) {
-            blocks.push({
+            push({
               kind: "entry",
               left: [ed.degree, ed.institution].filter(Boolean).join(" | "),
               right: ed.graduationDate,
             });
-            if (ed.honorsOrNotes) blocks.push({ kind: "line", text: ed.honorsOrNotes });
+            if (ed.honorsOrNotes) push({ kind: "line", text: ed.honorsOrNotes });
           }
         }
         break;
       case "certifications":
         if (resume.certifications.length) {
-          blocks.push({ kind: "heading", text: SECTION_TITLES.certifications });
-          for (const c of resume.certifications) blocks.push({ kind: "line", text: c });
+          push({ kind: "heading", text: SECTION_TITLES.certifications });
+          for (const c of resume.certifications) push({ kind: "line", text: c });
         }
         break;
     }

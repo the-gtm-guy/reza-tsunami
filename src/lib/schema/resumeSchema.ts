@@ -180,6 +180,43 @@ export const CsScopeFieldsSchema = z.object({
 });
 export type CsScopeFields = z.infer<typeof CsScopeFieldsSchema>;
 
+/**
+ * GENERAL track: typed domain KPIs for non-sales roles. Units are free text so any real
+ * measure fits ("days", "hours", "defects", "units/day", "ms", "%", "x", "USD", …); the
+ * formatter never converts a unit or substitutes a sales quota.
+ */
+export const GENERAL_KPI_UNIT_SUGGESTIONS = [
+  "%",
+  "days",
+  "hours",
+  "minutes",
+  "ms",
+  "defects",
+  "incidents",
+  "tickets",
+  "units",
+  "units/day",
+  "orders/day",
+  "x",
+  "USD",
+] as const;
+
+export const GeneralKpiSchema = z.object({
+  /** What was measured, e.g. "Order cycle time". Required for the KPI to render. */
+  label: z.string().trim().default(""),
+  /** The verified figure. Null when unset — never pre-filled. */
+  value: z.number().nullable().default(null),
+  unit: z.string().trim().default(""),
+  /** Optional period, e.g. "FY25" or "H2 2025". */
+  period: z.string().trim().default(""),
+});
+export type GeneralKpi = z.infer<typeof GeneralKpiSchema>;
+
+export const GeneralScopeFieldsSchema = z.object({
+  kpis: z.array(GeneralKpiSchema).default([]),
+});
+export type GeneralScopeFields = z.infer<typeof GeneralScopeFieldsSchema>;
+
 export const ScopeHeaderSchema = z.object({
   // Common scope fields across all tracks
   segmentOrTerritory: z.string().trim().default(""),
@@ -191,6 +228,7 @@ export const ScopeHeaderSchema = z.object({
   sdr: SdrScopeFieldsSchema.default({}),
   ae: AeScopeFieldsSchema.default({}),
   cs: CsScopeFieldsSchema.default({}),
+  general: GeneralScopeFieldsSchema.default({}),
 });
 export type ScopeHeader = z.infer<typeof ScopeHeaderSchema>;
 
@@ -243,33 +281,56 @@ export type InterviewStarNote = z.infer<typeof InterviewStarNoteSchema>;
 // 4. Work Experience & Full Canonical ResumeData Schema
 // ---------------------------------------------------------------------------
 
-export const WorkExperienceEntrySchema = z
-  .object({
-    id: z.string().min(1),
-    company: z.string().trim().min(1, "Company name is required"),
-    roleTitle: z.string().trim().min(1, "Job title is required"),
-    location: z.string().trim().default(""),
-    startDate: AtsMonthYearSchema,
-    endDate: z.union([AtsMonthYearSchema, z.literal("Present")]),
-    isCurrentRole: z.boolean().default(false),
-    /** Optional per-role track override (e.g., an AE documenting an earlier SDR promotion role). */
-    roleTrackOverride: RoleTrackSchema.optional(),
-    /** Compact 1–2 line Scope & Attainment Header rendered BEFORE bullets on the resume. */
-    scopeHeader: ScopeHeaderSchema.default({}),
-    /** 3–5 front-loaded XYZ/CAR bullets (strictly NO STAR). */
-    bullets: z.array(ResumeBulletSchema).default([]),
-    /** Optional Step 9 interview context — stripped before .docx/.pdf/LinkedIn export. */
-    interviewStarNotes: InterviewStarNoteSchema.optional(),
-  })
-  .superRefine((entry, ctx) => {
-    if (entry.isCurrentRole && entry.endDate !== "Present") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["endDate"],
-        message: "Current roles must use 'Present' as endDate.",
-      });
-    }
-  });
+/**
+ * Saved data that predates `datesConfirmed` and still shows the untouched editor defaults
+ * (01/2024 – Present) is treated as UNCONFIRMED: those values were auto-filled, so the user is
+ * asked once. Any other saved dates are the user's own and stay confirmed.
+ */
+const legacyDefaultDatesUnconfirmed = (v: unknown) => {
+  if (v && typeof v === "object" && !("datesConfirmed" in v)) {
+    const e = v as { startDate?: unknown; endDate?: unknown };
+    if (e.startDate === "01/2024" && e.endDate === "Present") return { ...e, datesConfirmed: false };
+  }
+  return v;
+};
+
+export const WorkExperienceEntrySchema = z.preprocess(
+  legacyDefaultDatesUnconfirmed,
+  z
+    .object({
+      id: z.string().min(1),
+      company: z.string().trim().min(1, "Company name is required"),
+      roleTitle: z.string().trim().min(1, "Job title is required"),
+      location: z.string().trim().default(""),
+      startDate: AtsMonthYearSchema,
+      endDate: z.union([AtsMonthYearSchema, z.literal("Present")]),
+      isCurrentRole: z.boolean().default(false),
+      /**
+       * Has the user explicitly confirmed this role's start/end dates? New roles created in the
+       * editor start `false` because their `01/2024 – Present` values are auto-filled defaults,
+       * not facts. Export and tailoring are blocked until it is confirmed. Absent in saved data
+       * -> `true`, except untouched 01/2024 – Present defaults (see legacyDefaultDatesUnconfirmed).
+       */
+      datesConfirmed: z.boolean().default(true),
+      /** Optional per-role track override (e.g., an AE documenting an earlier SDR promotion role). */
+      roleTrackOverride: RoleTrackSchema.optional(),
+      /** Compact 1–2 line Scope & Attainment Header rendered BEFORE bullets on the resume. */
+      scopeHeader: ScopeHeaderSchema.default({}),
+      /** 3–5 front-loaded XYZ/CAR bullets (strictly NO STAR). */
+      bullets: z.array(ResumeBulletSchema).default([]),
+      /** Optional Step 9 interview context — stripped before .docx/.pdf/LinkedIn export. */
+      interviewStarNotes: InterviewStarNoteSchema.optional(),
+    })
+    .superRefine((entry, ctx) => {
+      if (entry.isCurrentRole && entry.endDate !== "Present") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["endDate"],
+          message: "Current roles must use 'Present' as endDate.",
+        });
+      }
+    })
+);
 export type WorkExperienceEntry = z.infer<typeof WorkExperienceEntrySchema>;
 
 export const ContactInfoSchema = z.object({
@@ -317,8 +378,17 @@ export const TemplateSettingsSchema = z.object({
   marginInches: z.number().min(0.5).max(1.0).default(0.65),
 });
 
+/**
+ * Where this profile came from. "demo" = the fictional fixture: it can be previewed but is never
+ * exported and never counts as candidate evidence. Absent in saved data -> "user".
+ */
+export const PROFILE_SOURCES = ["user", "demo"] as const;
+export const ProfileSourceSchema = z.enum(PROFILE_SOURCES);
+export type ProfileSource = z.infer<typeof ProfileSourceSchema>;
+
 export const ResumeDataSchema = z.object({
   schemaVersion: z.literal("2026.2").default("2026.2"),
+  profileSource: ProfileSourceSchema.default("user"),
   roleTrack: RoleTrackSchema.default("ACCOUNT_EXECUTIVE"),
   targetHeadline: z.string().trim().default(""),
   executiveSummary: z.string().trim().default(""),
@@ -384,6 +454,8 @@ export function createEmptyWorkExperience(id: string): WorkExperienceEntry {
     startDate: "01/2024",
     endDate: "Present",
     isCurrentRole: true,
+    // 01/2024 – Present are placeholders, not facts: the user must confirm them explicitly.
+    datesConfirmed: false,
     scopeHeader: {
       segmentOrTerritory: "",
       targetPersona: "",
@@ -418,6 +490,7 @@ export function createEmptyWorkExperience(id: string): WorkExperienceEntry {
         scalableSystems: [],
         tools: [],
       },
+      general: { kpis: [] },
     },
     bullets: [
       {

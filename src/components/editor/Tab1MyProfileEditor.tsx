@@ -6,6 +6,7 @@ import {
   AE_TOOLS,
   CS_SCALABLE_SYSTEMS,
   CS_TOOLS,
+  GENERAL_KPI_UNIT_SUGGESTIONS,
   RESUME_BULLET_FRAMEWORKS,
   ROLE_TRACKS,
   SDR_STACK_TAGS,
@@ -24,6 +25,8 @@ import {
 } from "../../lib/schema/resumeSchema";
 import { buildScopeHeader } from "../../lib/resume/scopeHeader";
 import { runCommercialGuardrailScan } from "../../lib/guardrails/commercialScanner";
+import { preflightResume } from "../../lib/export/preflight";
+import { confirmRoleDates, patchRoleDates } from "../../lib/resume/dates";
 import { CommercialGuardrailPanel } from "./CommercialGuardrailPanel";
 
 // ---------------------------------------------------------------------------
@@ -100,6 +103,10 @@ export function Tab1MyProfileEditor({
       }),
     [value.roleTrack, value.workExperience]
   );
+
+  // Same gate the export routes enforce, run live so drafts stay editable but their blockers
+  // (unresolved [..] scaffolds, STAR openers, mask leaks, unconfirmed dates) are visible inline.
+  const preflight = useMemo(() => preflightResume(value), [value]);
 
   const updateExperience = (
     experienceId: string,
@@ -431,10 +438,9 @@ export function Tab1MyProfileEditor({
                       type="text"
                       value={exp.startDate}
                       onChange={(e) =>
-                        updateExperience(exp.id, (curr) => ({
-                          ...curr,
-                          startDate: e.target.value,
-                        }))
+                        updateExperience(exp.id, (curr) =>
+                          patchRoleDates(curr, { startDate: e.target.value })
+                        )
                       }
                       placeholder="MM/YYYY"
                       className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
@@ -448,10 +454,9 @@ export function Tab1MyProfileEditor({
                       disabled={exp.isCurrentRole}
                       value={exp.isCurrentRole ? "Present" : exp.endDate}
                       onChange={(e) =>
-                        updateExperience(exp.id, (curr) => ({
-                          ...curr,
-                          endDate: e.target.value,
-                        }))
+                        updateExperience(exp.id, (curr) =>
+                          patchRoleDates(curr, { endDate: e.target.value })
+                        )
                       }
                       placeholder="MM/YYYY"
                       className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100"
@@ -463,11 +468,12 @@ export function Tab1MyProfileEditor({
                       type="checkbox"
                       checked={exp.isCurrentRole}
                       onChange={(e) =>
-                        updateExperience(exp.id, (curr) => ({
-                          ...curr,
-                          isCurrentRole: e.target.checked,
-                          endDate: e.target.checked ? "Present" : "",
-                        }))
+                        updateExperience(exp.id, (curr) =>
+                          patchRoleDates(curr, {
+                            isCurrentRole: e.target.checked,
+                            endDate: e.target.checked ? "Present" : "",
+                          })
+                        )
                       }
                       className="h-4 w-4 rounded border-slate-300"
                     />
@@ -488,6 +494,37 @@ export function Tab1MyProfileEditor({
                       placeholder="City, ST or Remote"
                       className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
                     />
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs font-medium sm:col-span-2 lg:col-span-4 ${
+                      exp.datesConfirmed
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : "border-amber-300 bg-amber-50 text-amber-950"
+                    }`}
+                  >
+                    <input
+                      id={`dates-confirm-${exp.id}`}
+                      type="checkbox"
+                      checked={exp.datesConfirmed}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) =>
+                          confirmRoleDates(curr, e.target.checked)
+                        )
+                      }
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                    />
+                    <span>
+                      {exp.datesConfirmed
+                        ? "Dates confirmed"
+                        : `Confirm these dates are accurate (${exp.startDate} – ${exp.isCurrentRole ? "Present" : exp.endDate || "?"}).`}
+                      {!exp.datesConfirmed && (
+                        <span className="block font-normal text-amber-900/80">
+                          New roles start with placeholder dates. Export and AI tailoring stay blocked
+                          until you confirm them (editing a date asks you to confirm again).
+                        </span>
+                      )}
+                    </span>
                   </label>
                 </div>
 
@@ -529,6 +566,7 @@ export function Tab1MyProfileEditor({
                     <label className="block text-xs font-medium text-slate-700">
                       Segment or Territory
                       <input
+                        id={`scope-segment-${exp.id}`}
                         type="text"
                         value={exp.scopeHeader.segmentOrTerritory}
                         onChange={(e) =>
@@ -565,7 +603,9 @@ export function Tab1MyProfileEditor({
                     </label>
 
                     <label className="block text-xs font-medium text-slate-700">
-                      Deal Size or Book Summary
+                      {effectiveTrack === "GENERAL"
+                        ? "Key Results / KPI Summary"
+                        : "Deal Size or Book Summary"}
                       <input
                         type="text"
                         value={exp.scopeHeader.dealSizeOrBookSummary}
@@ -578,11 +618,33 @@ export function Tab1MyProfileEditor({
                             },
                           }))
                         }
-                        placeholder="e.g., Full-Cycle Net-New SaaS"
+                        placeholder={
+                          effectiveTrack === "GENERAL"
+                            ? "e.g., Order cycle time down 18%"
+                            : "e.g., Full-Cycle Net-New SaaS"
+                        }
                         className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                       />
                     </label>
                   </div>
+
+                  {preflight.issues
+                    .filter(
+                      (i) =>
+                        i.roleId === exp.id &&
+                        i.bulletIndex === undefined &&
+                        i.field.includes(".scopeHeader")
+                    )
+                    .map((i, n) => (
+                      <p
+                        key={`${i.code}-${n}`}
+                        role="note"
+                        data-preflight-code={i.code}
+                        className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-950"
+                      >
+                        <strong>Blocked from export:</strong> {i.message}
+                      </p>
+                    ))}
 
                   {/* Track-Specific Fields: SDR_BDR */}
                   {effectiveTrack === "SDR_BDR" && (
@@ -782,6 +844,120 @@ export function Tab1MyProfileEditor({
                           })}
                         </div>
                       </div>
+                    </div>
+                  )}
+
+                  {/* Track-Specific Fields: GENERAL (typed domain KPIs, any unit) */}
+                  {effectiveTrack === "GENERAL" && (
+                    <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-800">
+                          Domain KPIs (your own verified measures — any unit)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateExperience(exp.id, (curr) => ({
+                              ...curr,
+                              scopeHeader: {
+                                ...curr.scopeHeader,
+                                general: {
+                                  kpis: [
+                                    ...curr.scopeHeader.general.kpis,
+                                    { label: "", value: null, unit: "", period: "" },
+                                  ],
+                                },
+                              },
+                            }))
+                          }
+                          className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
+                        >
+                          + Add KPI
+                        </button>
+                      </div>
+                      {exp.scopeHeader.general.kpis.length === 0 && (
+                        <p className="text-[11px] text-slate-500">
+                          Optional. Examples: Order cycle time · 11 days, Defects · 38, SLA met · 99.9%,
+                          Throughput · 1,200 units/day, Latency · 240 ms. Nothing is pre-filled.
+                        </p>
+                      )}
+                      {exp.scopeHeader.general.kpis.map((kpi, kIdx) => {
+                        const patch = (p: Partial<typeof kpi>) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            scopeHeader: {
+                              ...curr.scopeHeader,
+                              general: {
+                                kpis: curr.scopeHeader.general.kpis.map((k, i) =>
+                                  i === kIdx ? { ...k, ...p } : k
+                                ),
+                              },
+                            },
+                          }));
+                        return (
+                          <div
+                            key={kIdx}
+                            className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]"
+                          >
+                            <input
+                              type="text"
+                              aria-label={`KPI ${kIdx + 1} label`}
+                              value={kpi.label}
+                              onChange={(e) => patch({ label: e.target.value })}
+                              placeholder="What you measured"
+                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            />
+                            <input
+                              type="number"
+                              aria-label={`KPI ${kIdx + 1} value`}
+                              value={kpi.value ?? ""}
+                              onChange={(e) => patch({ value: parseOptionalNumber(e.target.value) })}
+                              placeholder="Value"
+                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            />
+                            <input
+                              type="text"
+                              list="general-kpi-units"
+                              aria-label={`KPI ${kIdx + 1} unit`}
+                              value={kpi.unit}
+                              onChange={(e) => patch({ unit: e.target.value })}
+                              placeholder="Unit (days, %, …)"
+                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            />
+                            <input
+                              type="text"
+                              aria-label={`KPI ${kIdx + 1} period`}
+                              value={kpi.period}
+                              onChange={(e) => patch({ period: e.target.value })}
+                              placeholder="Period (optional)"
+                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            />
+                            <button
+                              type="button"
+                              aria-label={`Remove KPI ${kIdx + 1}`}
+                              onClick={() =>
+                                updateExperience(exp.id, (curr) => ({
+                                  ...curr,
+                                  scopeHeader: {
+                                    ...curr.scopeHeader,
+                                    general: {
+                                      kpis: curr.scopeHeader.general.kpis.filter((_, i) => i !== kIdx),
+                                    },
+                                  },
+                                }))
+                              }
+                              className="rounded border border-slate-300 px-2 text-xs text-slate-600 hover:bg-slate-100"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        );
+                      })}
+                      <datalist id="general-kpi-units">
+                        {GENERAL_KPI_UNIT_SUGGESTIONS.map((u) => (
+                          <option key={u} value={u} />
+                        ))}
+                      </datalist>
                     </div>
                   )}
 
@@ -1670,6 +1846,20 @@ export function Tab1MyProfileEditor({
                             />
                           </label>
                         </div>
+
+                        {/* Draft blockers: editable now, but the export gate will refuse them */}
+                        {preflight.issues
+                          .filter((i) => i.roleId === exp.id && i.bulletIndex === bIdx)
+                          .map((i, n) => (
+                            <p
+                              key={`${i.code}-${n}`}
+                              role="note"
+                              data-preflight-code={i.code}
+                              className="mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-950"
+                            >
+                              <strong>Draft — blocked from export:</strong> {i.message}
+                            </p>
+                          ))}
 
                         {/* Verified Metrics Tag Lock */}
                         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

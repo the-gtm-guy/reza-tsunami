@@ -1,29 +1,65 @@
+// Live HTTP check against a running server:  npm run build && npx next start -p 3100
+//   node scripts/e2e-http.ts
 import mammoth from "mammoth";
 import pdfParse from "pdf-parse/lib/pdf-parse.js";
-import { makeSampleResume } from "../src/lib/sample/sampleResume.ts";
-const base = "http://localhost:3100";
-const resume = makeSampleResume();
-const post = (path: string, body: unknown) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+import {
+  asUserProfile,
+  makeSampleResume,
+  withMaskSafeCurrentRoleBullets,
+} from "../src/lib/sample/sampleResume.ts";
 
-for (const mask of [undefined, true] as const) {
-  const body = { resume, options: mask === undefined ? undefined : { maskCurrentRoles: mask } };
-  const d = await post("/api/export-docx", body);
-  const p = await post("/api/export-pdf", body);
-  console.log(`\n== maskCurrentRoles=${mask} ==`);
-  console.log("docx", d.status, d.headers.get("content-type")?.slice(0,40), d.headers.get("content-disposition"), "warnings", d.headers.get("x-export-warnings"), "cache", d.headers.get("cache-control"));
-  console.log("pdf ", p.status, p.headers.get("content-type"), p.headers.get("content-disposition"), "warnings", p.headers.get("x-export-warnings"), "subst", p.headers.get("x-export-substituted-chars"));
-  const docxBuf = Buffer.from(await d.arrayBuffer());
-  const pdfBytes = new Uint8Array(await p.arrayBuffer());
-  const dl = (await mammoth.extractRawText({ buffer: docxBuf })).value.split("\n").map(s=>s.trim()).filter(Boolean);
-  const pl = (await pdfParse(pdfBytes)).text.split("\n").map((s:string)=>s.trim()).filter(Boolean);
-  const i = dl.findIndex(l => l.startsWith("Account Executive | Northwind"));
-  const j = pl.findIndex((l:string) => l.startsWith("Account Executive | Northwind"));
-  console.log("DOCX role  :", dl[i]); console.log("DOCX header:", dl[i+1]); console.log("DOCX bullet:", dl[i+2].slice(0,60)+"…");
-  console.log("PDF  role  :", pl[j]); console.log("PDF  header:", pl[j+1]); console.log("PDF  header:", pl[j+2]); console.log("PDF  bullet:", pl[j+3].slice(0,60)+"…");
+const base = process.env.BASE_URL ?? "http://localhost:3100";
+const post = (path: string, body: unknown) =>
+  fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+let failures = 0;
+const check = (label: string, ok: boolean, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? "  — " + detail : ""}`);
+  if (!ok) failures++;
+};
+
+const real = asUserProfile(makeSampleResume());
+const safe = withMaskSafeCurrentRoleBullets(real);
+
+// 1. normal exports
+for (const kind of ["docx", "pdf"] as const) {
+  const r = await post(`/api/export-${kind}`, { resume: real });
+  check(`${kind} 200 for a real profile`, r.status === 200, r.headers.get("content-disposition") ?? "");
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  const text = kind === "docx" ? (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value : (await pdfParse(new Uint8Array(bytes))).text;
+  check(`${kind} contains the Scope header`, text.includes("Scope: Mid-Market FinTech"));
 }
 
-// error handling
-const bad = await post("/api/export-docx", { resume: { contact: { fullName: "X" } } });
-console.log("\ninvalid resume ->", bad.status, JSON.stringify(await bad.json()).slice(0,160));
-const none = await fetch(base + "/api/export-pdf", { method: "POST", body: "not json" });
-console.log("non-json body ->", none.status);
+// 2. demo refused
+for (const kind of ["docx", "pdf"] as const) {
+  const r = await post(`/api/export-${kind}`, { resume: makeSampleResume() });
+  check(`${kind} 422 for the fictional demo`, r.status === 422, JSON.stringify((await r.json()).preflight?.map((i: { code: string }) => i.code)));
+}
+
+// 3. masking: raw $ bullet withheld, mask-safe content released
+for (const kind of ["docx", "pdf"] as const) {
+  const leak = await post(`/api/export-${kind}`, { resume: real, options: { maskCurrentRoles: true } });
+  check(`${kind} 422 when a masked role's bullet shows raw $`, leak.status === 422 && (await leak.json()).preflight.some((i: { code: string }) => i.code === "MASK_DOLLAR_LEAK"));
+  const ok = await post(`/api/export-${kind}`, { resume: safe, options: { maskCurrentRoles: true } });
+  check(`${kind} 200 for mask-safe content`, ok.status === 200);
+}
+
+// 4. scaffold / STAR blocked
+const scaffold = structuredClone(real);
+scaffold.workExperience[0].bullets[1].finalBullet = "Generated [YOUR PIPELINE $] in pipeline.";
+check("docx 422 for unresolved [..] scaffold", (await post("/api/export-docx", { resume: scaffold })).status === 422);
+
+// 5. PDF unicode gate
+const polish = structuredClone(real);
+polish.contact.fullName = "Błażej Śliwiński";
+const gated = await post("/api/export-pdf", { resume: polish });
+check("pdf 409 for a non-WinAnsi name", gated.status === 409, JSON.stringify((await gated.json()).characters));
+const accepted = await post("/api/export-pdf", { resume: polish, options: { acceptPdfCharacterSubstitution: true } });
+check("pdf 200 once the user accepts the replacements", accepted.status === 200, `substituted=${accepted.headers.get("x-export-substituted-chars")}`);
+check("docx keeps the real name", (await mammoth.extractRawText({ buffer: Buffer.from(await (await post("/api/export-docx", { resume: polish })).arrayBuffer()) })).value.includes("Błażej Śliwiński"));
+
+// 6. error handling
+check("invalid resume -> 422", (await post("/api/export-docx", { resume: { contact: { fullName: "X" } } })).status === 422);
+check("non-json -> 400/422", [400, 422].includes((await fetch(base + "/api/export-pdf", { method: "POST", body: "not json" })).status));
+
+console.log(failures ? `\n${failures} FAILED` : "\nall e2e checks passed");
+process.exit(failures ? 1 : 0);
