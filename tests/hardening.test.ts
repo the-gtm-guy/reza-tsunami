@@ -257,7 +257,7 @@ test("H10. Bracket variants and unclosed scaffolds are caught", () => {
   assert.deepEqual(findUnresolvedPlaceholders("Grew ARR 31% by rebuilding outbound."), []);
 });
 
-test("H11. Scaffolds in rendered fields block; omitted personal channels do not", () => {
+test("H11. Scaffolds in rendered fields, including visible contact channels, block", () => {
   const r = edit(userSample(), (c) => {
     c.workExperience[0].roleTitle = "[TITLE]";
     c.workExperience[0].company = "[COMPANY NAME]";
@@ -270,7 +270,7 @@ test("H11. Scaffolds in rendered fields block; omitted personal channels do not"
   });
   const fields = preflightResume(r).issues.filter((i) => i.code === "UNRESOLVED_PLACEHOLDER").map((i) => i.field).sort();
   assert.deepEqual(fields, [
-    "contact.fullName", "education[0].institution",
+    "contact.fullName", "contact.phone", "contact.linkedinUrl", "contact.portfolioUrl", "education[0].institution",
     "workExperience[0].company", "workExperience[0].location", "workExperience[0].roleTitle",
   ].sort());
 });

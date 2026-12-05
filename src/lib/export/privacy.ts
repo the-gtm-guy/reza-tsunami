@@ -1,18 +1,21 @@
 import type { ResumeData } from "../schema/resumeSchema.ts";
 
-/** The December tailoring contract keeps the candidate's display name (including its
- * original script), but not personal contact channels, in the downloadable documents.
- * Never mutate the private profile or replace its real email before the demo check. */
-export function withoutContactChannels(r: ResumeData): ResumeData {
+/** File generation is not model inference: the candidate's supplied contact
+ * block is resume content. Only remove private working material. Safe to use
+ * both before transport and after server-side canonical schema validation. */
+export function projectForDownload(resume: ResumeData): ResumeData {
   return {
-    ...r,
-    contact: {
-      fullName: r.contact.fullName,
-      email: "",
-      phone: "",
-      cityState: "",
-      linkedinUrl: "",
-      portfolioUrl: "",
-    },
+    ...resume,
+    contact: { ...resume.contact },
+    workExperience: resume.workExperience.map(
+      ({ interviewStarNotes: _notes, ...entry }) => ({
+        ...entry,
+        bullets: entry.bullets.map(({ confirmedWin: _proof, ...bullet }) => ({
+          ...bullet,
+          verifiedMetrics: [],
+          rawText: "",
+        })),
+      }),
+    ),
   };
 }

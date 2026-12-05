@@ -11,7 +11,6 @@ import { applyEffectiveMasks, isCurrentRole, isRoleMasked } from "../../lib/resu
 import { buildScopeHeader } from "../../lib/resume/scopeHeader";
 import { buildResumeBlocks, roleTrackFor } from "../../lib/export/resumeBlocks";
 import { preflightResume, type PreflightIssue } from "../../lib/export/preflight";
-import { withoutContactChannels } from "../../lib/export/privacy";
 import { requestExport, type ExportKind } from "../../lib/export/client";
 import { createBlankResume, isDemoProfile } from "../../lib/resume/profile";
 import { makeSampleResume } from "../../lib/sample/sampleResume";
@@ -285,7 +284,7 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
                 {busy === "pdf" ? "Building…" : "Download .pdf"}
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-600">Downloads keep your display name but omit your personal email, phone, city and profile links.</p>
+            <p className="mt-2 text-xs text-slate-600">Your contact details appear below your name in both downloads. They are not sent to the tailoring model.</p>
             {status && (
               <p role="status" className="mt-2 text-xs text-slate-600">
                 {status}
@@ -423,7 +422,7 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
         {/* ------------------------------ live paper ------------------------------ */}
         <section className="overflow-auto">
           <div className="origin-top-left shadow-lg ring-1 ring-slate-300">
-            <Template resume={withoutContactChannels(effective)} />
+            <Template resume={effective} />
           </div>
         </section>
       </div>

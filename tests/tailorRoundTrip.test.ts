@@ -48,11 +48,6 @@ const contact = {
 };
 const original = "Documented intake steps for field analysts.";
 const privateContent = [
-  contact.email,
-  contact.phone,
-  contact.cityState,
-  contact.linkedinUrl,
-  contact.portfolioUrl,
   "VaultOtter",
   "DraftMink",
   "ProofWalrus",
@@ -262,8 +257,7 @@ function safeText(text: string, hash: string, masks: Masks) {
   for (const secret of [...privateContent, "$937K", hash])
     assert.ok(!text.includes(secret), `leaked ${secret}`);
   assert.doesNotMatch(text, metadata);
-  // Also forbid obvious surrogates for the private contact (e.g. a projection's disposable email).
-  assert.doesNotMatch(text, /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|withheld@|secretlink-owl|closed-folio\.test/i);
+  assert.doesNotMatch(text, /withheld@privacy\.invalid/i, "no model-only substitute identity");
   if (masks.global)
     assert.doesNotMatch(
       text,
@@ -281,7 +275,7 @@ function oracle(before: ResumeData, masks: Masks, text: string): string[] {
     if (role.isCurrentRole && masks.global) role.scopeHeader.confidentialityMode = true;
   const b = r.workExperience.find((x) => x.id === roleId)!.bullets.find((x) => x.id === bulletId)!;
   b.finalBullet = text;
-  return expectedSequence(buildResumeBlocks(r).blocks.filter((x) => x.kind !== "contact"));
+  return expectedSequence(buildResumeBlocks(r).blocks);
 }
 
 async function checkFile(

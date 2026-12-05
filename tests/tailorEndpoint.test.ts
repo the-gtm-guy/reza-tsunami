@@ -7,7 +7,8 @@ import {
   sourceVersionHash,
 } from "../src/lib/tailor/contract.ts";
 import { handleTailor } from "../src/lib/tailor/service.ts";
-import type { Ranker } from "../src/lib/tailor/model.ts";
+import { configuredRanker, type Ranker } from "../src/lib/tailor/model.ts";
+import { makeSampleResume } from "../src/lib/sample/sampleResume.ts";
 import { atsClue, targetTerms, relevance } from "../src/lib/tailor/target.ts";
 
 const target = TargetJobInputSchema.parse({
@@ -25,6 +26,9 @@ function profile() {
       fullName: "Candidate Classified",
       email: "private@candidate.test",
       phone: "555-0182",
+      cityState: "Quartz Hollow, ME",
+      linkedinUrl: "https://linkedin.com/in/canary-juniper",
+      portfolioUrl: "https://folio-juniper.test/work",
     },
     workExperience: [
       {
@@ -319,4 +323,68 @@ test("direct callers get the same proposals and version as minimized browser req
     ).status,
     409,
   );
+});
+
+test("endpoint to provider transport: all five contact channels are private and blocked profiles make zero calls", async (t) => {
+  const r = profile();
+  const ranker = configuredRanker({
+    TAILOR_OPENAI_API_KEY: "synthetic-test-key",
+    TAILOR_OPENAI_MODEL: "mock-model",
+    TAILOR_ZERO_RETENTION: "confirmed",
+  });
+  assert.ok(ranker);
+  // Capture the final serialized HTTP body from the real adapter, not just an intermediate DTO.
+  const sent: string[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      sent.push(String(init.body));
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify({ order: [0, 1] }) } }],
+      });
+    },
+  );
+  const blocked = structuredClone(r);
+  Object.assign(blocked.workExperience[0], {
+    startDate: "01/2024",
+    endDate: "Present",
+    datesConfirmed: false,
+  });
+  for (const input of [makeSampleResume(), blocked]) {
+    assert.equal((await post({ resume: input, target }, ranker)).status, 422);
+    assert.equal(sent.length, 0);
+  }
+  // Cover the minimized browser path AND a direct caller who posts the entire private profile.
+  for (const input of [projectForTailoring(r), r]) {
+    const response = await post({ resume: input, target }, ranker);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).mode, "model");
+  }
+  assert.equal(sent.length, 2);
+  const canaries = [
+    ...Object.values(r.contact),
+    "SECRET-ONLY-NOTE",
+    "Draft alleges",
+    "interviewStarNotes",
+    "01/2024",
+    "Alex Morgan",
+    "Northwind Payments",
+  ];
+  for (const body of sent) {
+    for (const value of canaries)
+      assert.ok(
+        value && !body.includes(value),
+        "candidate or fixture data leaked into provider body",
+      );
+    const packet = JSON.parse(JSON.parse(body).messages[1].content);
+    assert.ok(
+      packet.options.length >= 2,
+      "test must exercise the provider path",
+    );
+    assert.doesNotMatch(
+      JSON.stringify(packet),
+      /"(?:contact|fullName|email|phone|cityState|linkedinUrl|portfolioUrl|rawText|interviewStarNotes)"\s*:/,
+    );
+  }
 });

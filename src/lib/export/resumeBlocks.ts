@@ -143,9 +143,9 @@ export function buildResumeBlocks(resume: ResumeData): BuiltBlocks {
   const push = (b: Block) => void blocks.push(normalizeBlock(b));
 
   push({ kind: "name", text: resume.contact.fullName });
-  if (resume.targetHeadline) push({ kind: "headline", text: resume.targetHeadline });
   const contact = contactLine(resume);
   if (contact) push({ kind: "contact", text: contact });
+  if (resume.targetHeadline) push({ kind: "headline", text: resume.targetHeadline });
 
   for (const section of layout.sectionOrder) {
     switch (section) {

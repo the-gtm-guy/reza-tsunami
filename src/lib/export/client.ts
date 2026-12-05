@@ -7,6 +7,7 @@
  * state is not touched — this builds a separate request object.
  */
 import type { ResumeData } from "../schema/resumeSchema";
+import { projectForDownload } from "./privacy.ts";
 import type { PreflightIssue } from "./preflight.ts";
 
 export type ExportKind = "docx" | "pdf";
@@ -18,16 +19,7 @@ export interface ExportRequestOptions {
 
 /** Returns a copy of `resume` with private/non-rendered fields removed. Never mutates. */
 export function toExportRequestResume(resume: ResumeData): ResumeData {
-  return {
-    ...resume,
-    // Full name renders; email preserves the canonical validation / legacy demo gate.
-    // The other private contact channels serve no purpose in a download request.
-    contact: { ...resume.contact, phone:'', cityState:'', linkedinUrl:'', portfolioUrl:'' },
-    workExperience: resume.workExperience.map(({ interviewStarNotes: _notes, ...entry }) => ({
-      ...entry,
-      bullets: entry.bullets.map(({ confirmedWin: _proof, ...b }) => ({ ...b, verifiedMetrics: [], rawText: "" })),
-    })),
-  };
+  return projectForDownload(resume);
 }
 
 export function buildExportRequestBody(resume: ResumeData, options?: ExportRequestOptions): string {

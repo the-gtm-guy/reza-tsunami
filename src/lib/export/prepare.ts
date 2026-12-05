@@ -1,4 +1,4 @@
-import { withoutContactChannels } from "./privacy.ts";
+import { projectForDownload } from "./privacy.ts";
 import { ResumeDataSchema, type ResumeData } from "../schema/resumeSchema.ts";
 import { applyEffectiveMasks } from "../resume/mask.ts";
 import { buildResumeBlocks } from "./resumeBlocks.ts";
@@ -66,13 +66,7 @@ export function prepareExport(body: ExportRequestBody | null): Prepared {
 
   // Data minimization: exports never use private interview notes or raw drafts. The client
   // already strips them; drop them again here so they cannot be rendered even if one is sent.
-  const minimized: ResumeData = {
-    ...parsed.data,
-    workExperience: parsed.data.workExperience.map(({ interviewStarNotes: _notes, ...e }) => ({
-      ...e,
-      bullets: e.bullets.map(({ confirmedWin: _proof, ...b }) => ({ ...b, verifiedMetrics: [], rawText: "" })),
-    })),
-  };
+  const minimized = projectForDownload(parsed.data);
 
   const maskCurrentRoles =
     typeof body.options?.maskCurrentRoles === "boolean" ? body.options.maskCurrentRoles : undefined;
@@ -87,7 +81,7 @@ export function prepareExport(body: ExportRequestBody | null): Prepared {
     };
   }
 
-  const resume = withoutContactChannels(applyEffectiveMasks(minimized, maskCurrentRoles));
+  const resume = applyEffectiveMasks(minimized, maskCurrentRoles);
   return {
     ok: true,
     resume,

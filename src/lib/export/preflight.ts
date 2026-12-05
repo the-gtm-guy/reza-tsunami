@@ -263,6 +263,11 @@ export function preflightResume(resume: ResumeData, options: PreflightOptions = 
     ["targetHeadline", resume.targetHeadline, "strict"],
     ["executiveSummary", resume.executiveSummary, "strict"],
     ["contact.fullName", resume.contact.fullName, "basic"],
+    ["contact.email", resume.contact.email, false],
+    ["contact.phone", resume.contact.phone, false],
+    ["contact.cityState", resume.contact.cityState, "basic"],
+    ["contact.linkedinUrl", resume.contact.linkedinUrl, false],
+    ["contact.portfolioUrl", resume.contact.portfolioUrl, false],
     ["skills", resume.skills.join(", "), "strict"],
     ...resume.certifications.map((c, i): [string, string, MoneyMode] => [`certifications[${i}]`, c, "strict"]),
     ...resume.education.flatMap((ed, i): Array<[string, string, MoneyMode]> => [

@@ -177,6 +177,7 @@ export function ResumePage({
   const { fontFamily, bodyFontSizePt, marginInches, templateId } = resume.templateSettings;
   const layout = TEMPLATE_LAYOUTS[templateId];
   const align = theme.nameAlign;
+  const contact = contactLine(resume);
   return (
     <div
       className="resume-paper"
@@ -201,13 +202,13 @@ export function ResumePage({
       >
         {resume.contact.fullName}
       </h1>
+      {contact && (
+        <p data-resume-contact="" style={{ margin: "2pt 0 0 0", textAlign: align }}>{contact}</p>
+      )}
       {resume.targetHeadline && (
         <p style={{ margin: "1pt 0 0 0", fontWeight: 700, textAlign: align }}>
           {resume.targetHeadline}
         </p>
-      )}
-      {contactLine(resume) && (
-        <p style={{ margin: "2pt 0 0 0", textAlign: align }}>{contactLine(resume)}</p>
       )}
       {layout.sectionOrder.map((key) => (
         <Section key={key} section={key} resume={resume} theme={theme} />
