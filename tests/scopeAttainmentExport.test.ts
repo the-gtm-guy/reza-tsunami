@@ -14,7 +14,11 @@ import {
 } from "../src/lib/schema/resumeSchema.ts";
 import { buildScopeHeader, acvBandLabel } from "../src/lib/resume/scopeHeader.ts";
 import { applyMaskToCurrentRoles } from "../src/lib/resume/mask.ts";
-import { makeSampleResume } from "../src/lib/sample/sampleResume.ts";
+import {
+  asUserProfile,
+  makeSampleResume,
+  withMaskSafeCurrentRoleBullets,
+} from "../src/lib/sample/sampleResume.ts";
 import { renderResumeDocx } from "../src/lib/export/docx.ts";
 import { renderResumePdf } from "../src/lib/export/pdf.ts";
 import {
@@ -53,7 +57,7 @@ async function pdfLines(resume: ResumeData): Promise<string[]> {
 // 1. Formatter: the three exact strings from the spec
 // ---------------------------------------------------------------------------
 
-const sample = makeSampleResume();
+const sample = asUserProfile(makeSampleResume());
 const [ae, cs, sdr] = sample.workExperience;
 
 test("1a. AE header matches the spec string exactly", () => {
@@ -251,8 +255,8 @@ for (const id of TEMPLATE_IDS) {
 // 6. Parity under masking + privacy
 // ---------------------------------------------------------------------------
 
-test("6a. Masked current role: docx and pdf both show % + band, zero raw AE dollars", async () => {
-  const masked = applyMaskToCurrentRoles(sample, true);
+test("6a. Masked current role (mask-safe bullets): docx and pdf show % + band and ZERO raw AE dollars anywhere", async () => {
+  const masked = applyMaskToCurrentRoles(withMaskSafeCurrentRoleBullets(sample), true);
   const expected = buildScopeHeader(masked.workExperience[0].scopeHeader, "ACCOUNT_EXECUTIVE").text;
   assert.match(expected, /\$75K–\$150K ACV/);
 
@@ -262,19 +266,16 @@ test("6a. Masked current role: docx and pdf both show % + band, zero raw AE doll
   assert.ok(norm(pl.join(" ")).includes(expected), "pdf has masked header text");
 
   const rawAe = /\$3\.1M|\$2\.45M|\$2\.3M|\$2\.2M|\$1\.6M|\$1\.75M|\$85K|\$85,000/;
-  assert.doesNotMatch(expected, rawAe, "masked header itself is clean");
-
-  // The mask rewrites the HEADER only. The user's own bullet 1 still says "$3.1M ... $2.45M",
-  // so the only place raw AE dollars may survive is a bullet line — and we must warn about it.
   for (const lines of [dl, pl]) {
-    const leaking = lines.filter((l) => rawAe.test(l));
-    assert.ok(leaking.length > 0 && leaking.every((l) => l.includes("Closed $3.1M")), "leak is bullets only");
-    assert.ok(!lines.some((l) => l.startsWith("Scope:") && rawAe.test(l)), "no Scope line leaks");
+    assert.ok(!lines.some((l) => rawAe.test(l)), "no raw AE dollar figure on any line (header OR bullet)");
   }
-  const { warnings } = buildResumeBlocks(masked);
+  // The un-rewritten fixture bullet ("Closed $3.1M against a $2.45M quota") is no longer something
+  // the pipeline lets through: the preflight withholds the export (see confidentialityMasking tests).
   assert.ok(
-    warnings.some((w) => w.code === "MASK_BULLET_DOLLARS" && w.roleLabel.includes("Northwind")),
-    "preview/export warns that a bullet still shows $"
+    buildResumeBlocks(applyMaskToCurrentRoles(sample, true)).warnings.some(
+      (w) => w.code === "MASK_BULLET_DOLLARS" && w.roleLabel.includes("Northwind")
+    ),
+    "preview still hints that a bullet shows $"
   );
   // past roles were not toggled and keep their figures
   assert.ok(dl.some((l) => l.includes("$4.2M Annual Qualified Pipeline Sourced")));

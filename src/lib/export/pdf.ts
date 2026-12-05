@@ -63,6 +63,14 @@ const FALLBACKS: Record<string, string> = {
   "\u2011": "-",
   "\u2212": "-",
   "\u2026": "...",
+  // Line breaks/tabs inside a line are rendering whitespace, not unencodable text.
+  "\r": " ",
+  "\n": " ",
+  "\t": " ",
+  "\v": " ",
+  "\f": " ",
+  "\u2028": " ",
+  "\u2029": " ",
 };
 
 function pickFonts(family: string): { regular: StandardFonts; bold: StandardFonts } {

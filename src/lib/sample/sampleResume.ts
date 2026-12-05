@@ -7,6 +7,8 @@ import { ResumeDataSchema, type ResumeData } from "../schema/resumeSchema.ts";
 
 export function makeSampleResume(): ResumeData {
   return ResumeDataSchema.parse({
+    // Fixture, not a candidate: the export preflight and tailoring gate refuse "demo" profiles.
+    profileSource: "demo",
     roleTrack: "ACCOUNT_EXECUTIVE",
     targetHeadline: "Account Executive | Mid-Market FinTech",
     executiveSummary:
@@ -100,4 +102,44 @@ export function makeSampleResume(): ResumeData {
     certifications: [],
     templateSettings: { templateId: "ClassicExecutive", fontFamily: "Calibri", bodyFontSizePt: 10.5, marginInches: 0.65 },
   });
+}
+
+/**
+ * TEST / SCRIPT HELPER — the fixture presented as a real, confirmed profile (non-reserved
+ * contact domain, `profileSource: "user"`). The demo UI never uses this; it exists so exporter
+ * tests can exercise real exports without tripping the demo gate.
+ */
+export function asUserProfile(resume: ResumeData): ResumeData {
+  return {
+    ...resume,
+    profileSource: "user",
+    contact: { ...resume.contact, email: "alex.morgan@candidate.test" },
+  };
+}
+
+/**
+ * TEST / SCRIPT HELPER — the same profile with the current AE role's first bullet rewritten to
+ * a percentage, so it can be exported with "Mask Raw Dollar Quotas" on. (The original bullet,
+ * "Closed $3.1M against a $2.45M quota (127%) …", is exactly what the preflight blocks.)
+ */
+export function withMaskSafeCurrentRoleBullets(resume: ResumeData): ResumeData {
+  return {
+    ...resume,
+    workExperience: resume.workExperience.map((e) =>
+      e.id === "exp-ae"
+        ? {
+            ...e,
+            bullets: e.bullets.map((b, i) =>
+              i === 0
+                ? {
+                    ...b,
+                    finalBullet:
+                      "Reached 127% of FY25 quota by running multi-threaded finance-and-IT evaluations.",
+                  }
+                : b
+            ),
+          }
+        : e
+    ),
+  };
 }
