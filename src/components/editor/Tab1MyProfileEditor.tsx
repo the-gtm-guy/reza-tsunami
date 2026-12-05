@@ -23,6 +23,7 @@ import {
   type SdrStackTag,
   type WorkExperienceEntry,
 } from "../../lib/schema/resumeSchema";
+import { MAX_BULLET_WORDS, countBulletWords } from "../../lib/resume/bulletLength.ts";
 import { buildScopeHeader } from "../../lib/resume/scopeHeader";
 import { runCommercialGuardrailScan } from "../../lib/guardrails/commercialScanner";
 import { preflightResume } from "../../lib/export/preflight";
@@ -314,6 +315,21 @@ export function Tab1MyProfileEditor({
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </label>
+              {([
+                ["phone", "Phone", "tel"],
+                ["linkedinUrl", "LinkedIn URL", "url"],
+                ["portfolioUrl", "Portfolio URL (optional)", "url"],
+              ] as const).map(([key, label, type]) => (
+                <label key={key} className="block text-xs font-medium text-slate-700">
+                  {label}
+                  <input
+                    type={type}
+                    value={value.contact[key]}
+                    onChange={(e) => onChange({ ...value, contact: { ...value.contact, [key]: e.target.value } })}
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  />
+                </label>
+              ))}
             </div>
           </section>
 
@@ -1700,7 +1716,7 @@ export function Tab1MyProfileEditor({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                        Resume Bullets (3–5 Front-Loaded Outcomes · Max 28 Words)
+                        Resume Bullets (3–5 Front-Loaded Outcomes · Max {MAX_BULLET_WORDS} Words)
                       </h4>
                       <p className="text-[11px] text-slate-500">
                         Strictly locked to{" "}
@@ -1735,10 +1751,7 @@ export function Tab1MyProfileEditor({
 
                   {exp.bullets.map((bullet: ResumeBullet, bIdx: number) => {
                     const textVal = bullet.finalBullet || bullet.rawText;
-                    const wordCount = textVal
-                      .trim()
-                      .split(/\s+/)
-                      .filter(Boolean).length;
+                    const wordCount = countBulletWords(textVal);
                     const metricKey = `${exp.id}-${bIdx}`;
                     const metricInput = metricDrafts[metricKey] ?? "";
 
@@ -1791,12 +1804,12 @@ export function Tab1MyProfileEditor({
 
                           <span
                             className={`text-[11px] font-medium ${
-                              wordCount > 28
+                              wordCount > MAX_BULLET_WORDS
                                 ? "font-bold text-amber-700"
                                 : "text-slate-500"
                             }`}
                           >
-                            {wordCount}/28 words
+                            {wordCount}/{MAX_BULLET_WORDS} words
                           </span>
                         </div>
 

@@ -24,6 +24,7 @@ import type { ResumeData, WorkExperienceEntry } from "../schema/resumeSchema";
 import { buildScopeHeader, findRawDollarFigures, stripDealSizeBands } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { findStarNarrative, findUnresolvedPlaceholders } from "../resume/bulletChecks.ts";
+import { MAX_BULLET_WORDS, countBulletWords } from "../resume/bulletLength.ts";
 import { isDemoProfile } from "../resume/profile.ts";
 import { isRoleMasked } from "../resume/mask.ts";
 import { roleTrackFor } from "./resumeBlocks.ts";
@@ -35,7 +36,8 @@ export type PreflightCode =
   | "DATES_UNCONFIRMED"
   | "UNRESOLVED_PLACEHOLDER"
   | "STAR_NARRATIVE"
-  | "MASK_DOLLAR_LEAK";
+  | "MASK_DOLLAR_LEAK"
+  | "BULLET_TOO_LONG";
 
 export interface PreflightIssue {
   code: PreflightCode;
@@ -204,6 +206,10 @@ export function preflightResume(resume: ResumeData, options: PreflightOptions = 
       const text = b.finalBullet.trim();
       if (!text) return;
       const field = `${base}.bullets[${j}].finalBullet`;
+      if (countBulletWords(text) > MAX_BULLET_WORDS) {
+        issues.push({code:"BULLET_TOO_LONG", severity:"block", roleId,roleLabel,field,bulletIndex:j,
+          message:`${roleLabel}, bullet ${j+1}: shorten to ${MAX_BULLET_WORDS} words before exporting.`});
+      }
 
       for (const ph of findUnresolvedPlaceholders(text)) {
         issues.push({

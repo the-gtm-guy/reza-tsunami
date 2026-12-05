@@ -257,19 +257,20 @@ test("H10. Bracket variants and unclosed scaffolds are caught", () => {
   assert.deepEqual(findUnresolvedPlaceholders("Grew ARR 31% by rebuilding outbound."), []);
 });
 
-test("H11. Placeholders in role title/company/location, education, contact and URLs block export", () => {
+test("H11. Scaffolds in rendered fields, including visible contact channels, block", () => {
   const r = edit(userSample(), (c) => {
     c.workExperience[0].roleTitle = "[TITLE]";
     c.workExperience[0].company = "[COMPANY NAME]";
     c.workExperience[0].location = "[CITY, ST]";
     c.education[0].institution = "[SCHOOL]";
+    c.contact.fullName = "[NAME]";
     c.contact.phone = "[PHONE]";
     c.contact.linkedinUrl = "linkedin.com/in/[HANDLE]";
     c.contact.portfolioUrl = "[PORTFOLIO]";
   });
   const fields = preflightResume(r).issues.filter((i) => i.code === "UNRESOLVED_PLACEHOLDER").map((i) => i.field).sort();
   assert.deepEqual(fields, [
-    "contact.linkedinUrl", "contact.phone", "contact.portfolioUrl", "education[0].institution",
+    "contact.fullName", "contact.phone", "contact.linkedinUrl", "contact.portfolioUrl", "education[0].institution",
     "workExperience[0].company", "workExperience[0].location", "workExperience[0].roleTitle",
   ].sort());
 });

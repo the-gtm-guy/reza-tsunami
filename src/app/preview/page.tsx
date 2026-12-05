@@ -15,6 +15,7 @@ import { requestExport, type ExportKind } from "../../lib/export/client";
 import { createBlankResume, isDemoProfile } from "../../lib/resume/profile";
 import { makeSampleResume } from "../../lib/sample/sampleResume";
 import { TEMPLATE_COMPONENTS } from "../../components/templates";
+import { TailorPanel } from "../../components/editor/TailorPanel";
 import { Tab1MyProfileEditor } from "../../components/editor/Tab1MyProfileEditor";
 
 const TEMPLATE_BLURB: Record<TemplateId, string> = {
@@ -283,6 +284,7 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
                 {busy === "pdf" ? "Building…" : "Download .pdf"}
               </button>
             </div>
+            <p className="mt-2 text-xs text-slate-600">Your contact details appear below your name in both downloads. They are not sent to the tailoring model.</p>
             {status && (
               <p role="status" className="mt-2 text-xs text-slate-600">
                 {status}
@@ -413,6 +415,8 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
               <Tab1MyProfileEditor value={resume} onChange={setResume} />
             </div>
           </details>
+
+          <TailorPanel resume={resume} setResume={setResume} maskCurrent={maskCurrent} />
         </section>
 
         {/* ------------------------------ live paper ------------------------------ */}

@@ -153,6 +153,7 @@ test("3j. A GENERAL role exports with its Metrics line in every template, both f
       assert.equal(res.status, 200, `${id} ${kind}`);
       const bytes = await bytesOf(res);
       const text = kind === "docx" ? await docxText(bytes) : await pdfText(bytes);
+      assert.ok(text.includes(resume.contact.email), `${id} ${kind}: application email present`);
       assert.equal(firstMissingInOrder(text, seq), null, `${id} ${kind}`);
       assert.ok(norm(text).includes(expected), `${id} ${kind}`);
     }

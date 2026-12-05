@@ -7,6 +7,7 @@
  * state is not touched — this builds a separate request object.
  */
 import type { ResumeData } from "../schema/resumeSchema";
+import { projectForDownload } from "./privacy.ts";
 import type { PreflightIssue } from "./preflight.ts";
 
 export type ExportKind = "docx" | "pdf";
@@ -18,13 +19,7 @@ export interface ExportRequestOptions {
 
 /** Returns a copy of `resume` with private/non-rendered fields removed. Never mutates. */
 export function toExportRequestResume(resume: ResumeData): ResumeData {
-  return {
-    ...resume,
-    workExperience: resume.workExperience.map(({ interviewStarNotes: _notes, ...entry }) => ({
-      ...entry,
-      bullets: entry.bullets.map((b) => ({ ...b, rawText: "" })),
-    })),
-  };
+  return projectForDownload(resume);
 }
 
 export function buildExportRequestBody(resume: ResumeData, options?: ExportRequestOptions): string {

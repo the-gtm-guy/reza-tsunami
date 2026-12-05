@@ -213,3 +213,11 @@ test("4k. requestExport maps every server outcome (ok / preflight / schema / pdf
   assert.equal(invalid.status, "invalid");
   if (invalid.status === "invalid") assert.match(invalid.message, /contact\.fullName|contact\.email/);
 });
+
+test("download requests preserve supplied contact fields and demo provenance", () => {
+  const r = userSample();
+  r.contact.portfolioUrl = "https://candidate.test/projects";
+  const body = JSON.parse(buildExportRequestBody(r));
+  assert.deepEqual(body.resume.contact, r.contact);
+  assert.equal(isDemoProfile(toExportRequestResume(makeSampleResume())), true);
+});

@@ -1,8 +1,22 @@
-# Scope & Attainment Header — templates, preview toggle, .docx/.pdf exporters
+# ATS resume builder — scope headers, verified tailoring and exports
 
 Built on the canonical `ResumeData` schema (v2026.2) from the "GTM Resume Builder Schema and UI" thread.
 
-## What it does
+## Tab 2 — target a job and review verified wording
+
+1. Start a real profile. Enter each role's actual dates and confirm them in Tab 1. The fictional demo and unconfirmed dates cannot be tailored.
+2. In Tab 2 enter the JD, optional posting URL, mission, values, business problems and ranked requirements. The URL supplies a hostname clue only; the app does not fetch it. Put niche requirements in the terminology fields. An unmatched term is a gap in the supplied evidence, not a claim about what the candidate cannot do.
+3. Confirm the evidence for an individual win. Enter the outcome, the **exact core KPI phrase** including its unit, the action that achieved it, and tools actually used for that win. Use a qualitative CAR category for a real process, playbook, health system or turnaround, not as a way around a missing quota. Confirm only what you can substantiate. Legacy bullets remain editable but are not evidence merely because they appear on a resume.
+4. Generate proposals. The app composes wording from **whole confirmed clauses**, not a free-form model transcript. A role-level tool, a JD term or two adjacent metrics cannot establish causation. Evidence that cannot be bound to the win is withheld. Requests for evidence do not contain the rejected draft. Three to five distinct verified wins is the target, not a minimum filled with invented bullets.
+5. Compare, edit and verify, accept, reject or undo. Editing evidence is a separate, explicit action. Editing a *proposal* never edits the resume; the verification result—not a browser guess—sets its badge. Unsupported paraphrases can be withheld even if they sound plausible. Update the proof rather than accepting a weaker fact check. Only the accepted bullet's wording and framework are applied; a changed source, target, mask or layout requires fresh review.
+
+**API.** `POST /api/tailor-resume` accepts `{resume, target, maskCurrent, edit?}`. `target` has `description`, `jobUrl`, `mission`, `values[]`, `businessProblems[]`, and `terms[{term, acronym, tier:1|2|3}]`. To verify an edit, pass `{roleId, bulletId, sourceVersionHash, text, framework}`. The response contains `proposals`, `honestGaps`, `evidenceRequests`, and `mode`, never the resume. An edit with insufficient proof returns no proposal; a stale edit returns 409. A malformed request, oversized body or invalid/ambiguous profile returns 400, 413 or 422. Requests/responses are ephemeral; no profile store, logs of request bodies, or response caching. Keep deployment request-body tracing disabled as well.
+
+**Optional model ranking.** No provider key is needed to use the complete local proof, composition, diff or approval flow. With `TAILOR_OPENAI_API_KEY`, `TAILOR_OPENAI_MODEL` (a Chat Completions model with JSON-object support), and `TAILOR_ZERO_RETENTION=confirmed` set **server-side**, the server may ask a model to *rank* multiple safe alternatives. Only enable this with an approved zero-retention organization/project. The model sees a closed vocabulary of target and candidate concepts plus relative relevance and ephemeral option ordinals—not pasted prose, IDs, names, dates or financial figures. It can return only a permutation/subset of options; it cannot author claims or approve edits. Invalid results, timeouts, and provider errors fall back to local ranking. `store:false` alone is not a retention guarantee. No production credentials are needed by the tests.
+
+**Rendering and privacy.** All four templates and both downloads continue to use the canonical scope formatter; it is not an evidence source. A maximum of **27 words**, not 28, applies to final bullets. The two-line audit uses the real PDF renderer's font metrics, indent, body size and margins; Word can reflow depending on installed fonts. Neither the badge nor the audit is an ATS vendor certification. Preview and both downloads place the supplied email, phone, location, LinkedIn and optional portfolio directly under the display name in the main document body, before the headline. URLs are visible plain text. The Unicode PDF gate still applies. Model requests exclude contact details; downloads exclude private evidence, drafts, target data and editor controls. A role mask never silently rewrites the private original.
+
+## Scope & Attainment Header
 Renders a compact plain-text header directly under each role line (`Job Title | Company | Location` + right-aligned `MM/YYYY – MM/YYYY`) and above Bullet 1:
 
 ```
@@ -46,12 +60,13 @@ Both exports run `preflightResume()` before anything is rendered. It never rewri
 | `UNRESOLVED_PLACEHOLDER` | outgoing text contains a `[...]` scaffold such as `[YOUR PIPELINE $]` |
 | `STAR_NARRATIVE` | a bullet opens like a Situation/Task story, even when tagged XYZ or CAR |
 | `MASK_DOLLAR_LEAK` | a role is masked (its own flag **or** the global current-role toggle) and its header, segment/persona text or any bullet still shows a raw $/quota figure; while any mask is active the headline, summary and other document text are checked too. Deal-size bands (`$75K–$150K`, `Under $25K`, `$1M+`, or the role's own band) are the masked form and are allowed |
+| `BULLET_TOO_LONG` | a nonempty final bullet contains more than 27 words |
 | `DEMO_PROFILE` | the profile is the fictional demo (`profileSource: "demo"`, or an `@example.com` contact) |
 | `DATES_UNCONFIRMED` | a role's auto-filled `01/2024 – Present` defaults were never confirmed (`datesConfirmed: false`) |
 
 The dollar check is a **best-effort, fail-closed heuristic** (`moneyFigures.ts`): it normalizes text (NFKC, zero-width, look-alike letters), recognizes symbol/ISO-code/word amounts, many magnitude spellings (`3.1 mil`, `3,1 Mrd.`, `25 lakhs`, `850 grand`), written-out amounts, scale statements (`USD millions`) and big bare numbers in any grouping (`2 450 000`, `2.450.000`) — but ignores percentages, years, ranks, product versions and counts of things (`12,000 tickets`, `ISO 27001`). It can still block an ambiguous non-money number (a bullet naming "3M"); the message quotes the exact snippet so the user can reword. It will not catch every possible phrasing — treat a passing preflight as "no known raw figure", not a legal guarantee.
 
-`preflightForTailoring()` applies only the last two (evidence) checks, so a future `/api/tailor-resume` cannot treat fixtures or default dates as facts.
+`preflightForTailoring()` applies only the last two (evidence) checks, so `/api/tailor-resume` cannot treat fixtures or default dates as facts.
 
 Masking semantics: a role's own `confidentialityMode` is always honored; `options.maskCurrentRoles: true` adds masking to every current role; `false`/omitted never *un*masks a per-role mask (it used to override it).
 
@@ -63,7 +78,7 @@ GENERAL track: `Scope: <segment> (<stakeholders>) | Metrics: <KPI summary> · <t
 
 ## Run
 ```
-npm i            # zod MUST stay on v3 (canonical schema uses errorMap); TypeScript must be ^6 for Next 15
+npm ci           # zod MUST stay on v3 (canonical schema uses errorMap); TypeScript must be ^6 for Next 15
 npm test         # formatter, mask, preflight, privacy, PDF gate, and a 4-template × 2-format × 5-scenario matrix re-extracted with mammoth/WordprocessingML, pdf-parse and poppler
 npm run build && npx next start -p 3100
 node scripts/e2e-http.ts   # hits both real routes and re-extracts the downloaded bytes
