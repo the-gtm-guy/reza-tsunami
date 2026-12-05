@@ -25,6 +25,8 @@ import type {
   TailorResult,
   TargetJobInput,
 } from "../../lib/tailor/contract";
+import type { TargetCompanyProfile } from "../../lib/target/schema";
+import { toTargetJobInput } from "../../lib/target/analyzer";
 import {
   button,
   emptyTarget,
@@ -32,6 +34,7 @@ import {
   primary,
   TargetInputs,
 } from "./TailorInputs";
+import { TargetBreakdownCard } from "./TargetBreakdownCard";
 import {
   ApprovalRow,
   askServer,
@@ -56,6 +59,11 @@ function roleLabel(role: WorkExperienceEntry, masked: boolean) {
 
 export function TailorPanel({ resume, setResume, maskCurrent }: Props) {
   const [inputs, setInputs] = useState(emptyTarget);
+  const [companyUrl, setCompanyUrl] = useState("");
+  const [companyMissionNotes, setCompanyMissionNotes] = useState("");
+  const [targetProfile, setTargetProfile] = useState<TargetCompanyProfile | null>(null);
+  const [analyzingTarget, setAnalyzingTarget] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState("");
   const target = useMemo<TargetJobInput>(
     () => ({
       ...inputs,
@@ -106,6 +114,49 @@ export function TailorPanel({ resume, setResume, maskCurrent }: Props) {
     discard();
     setEditor(null);
     setInputs(next);
+  }
+  async function analyzeTarget() {
+    setAnalyzingTarget(true);
+    setAnalyzeError("");
+    discard();
+    setEditor(null);
+    try {
+      const res = await fetch("/api/analyze-target", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jobDescriptionText: inputs.description,
+          jobPostingUrl: inputs.jobUrl,
+          companyUrl,
+          companyMissionNotes,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setAnalyzeError(
+          (body && typeof body.error === "string" && body.error) ||
+            "Could not analyze target job. Paste the job description text and try again.",
+        );
+        return;
+      }
+      const analyzed = body as TargetCompanyProfile;
+      setTargetProfile(analyzed);
+      setInputs(
+        toTargetJobInput(
+          analyzed,
+          inputs.description.trim() || analyzed.extractedJobDescription,
+          inputs.jobUrl,
+        ),
+      );
+      setNotice(
+        `Analyzed target role (${analyzed.atsPlatform} · ${analyzed.tiers.tier1.length} Tier 1, ${analyzed.tiers.tier2.length} Tier 2, ${analyzed.tiers.tier3.length} Tier 3 terms). Terms guide relevance only — never evidence.`,
+      );
+    } catch {
+      setAnalyzeError("Target analysis failed. Check your inputs and retry.");
+    } finally {
+      setAnalyzingTarget(false);
+    }
   }
   async function generate() {
     if (!eligible) return;
@@ -224,7 +275,18 @@ export function TailorPanel({ resume, setResume, maskCurrent }: Props) {
           Compare suggested wording with your final bullet. Nothing is written
           to your profile until you accept a verified comparison.
         </p>
-        <TargetInputs target={inputs} onChange={updateTarget} />
+        <TargetInputs
+          target={inputs}
+          onChange={updateTarget}
+          companyUrl={companyUrl}
+          onCompanyUrlChange={setCompanyUrl}
+          companyMissionNotes={companyMissionNotes}
+          onCompanyMissionNotesChange={setCompanyMissionNotes}
+          analyzing={analyzingTarget}
+          analyzeError={analyzeError}
+          onAnalyze={() => void analyzeTarget()}
+        />
+        {targetProfile && <TargetBreakdownCard profile={targetProfile} />}
         <div className="space-y-2">
           <h3 className="text-sm font-bold">2. Per-win evidence</h3>
           <p className="text-xs text-slate-600">

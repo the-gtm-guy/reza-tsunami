@@ -28,7 +28,9 @@ import { buildScopeHeader } from "../../lib/resume/scopeHeader";
 import { runCommercialGuardrailScan } from "../../lib/guardrails/commercialScanner";
 import { preflightResume } from "../../lib/export/preflight";
 import { confirmRoleDates, patchRoleDates } from "../../lib/resume/dates";
+import type { ImportedDateWarning } from "../../lib/import/resumeParser";
 import { CommercialGuardrailPanel } from "./CommercialGuardrailPanel";
+import { ResumeImportCard } from "./ResumeImportCard";
 
 // ---------------------------------------------------------------------------
 // Role Track Metadata (2026–2027 Scorecard-First Standard)
@@ -94,6 +96,9 @@ export function Tab1MyProfileEditor({
     Record<string, boolean>
   >({});
   const [metricDrafts, setMetricDrafts] = useState<Record<string, string>>({});
+  const [importedDateWarnings, setImportedDateWarnings] = useState<
+    Record<string, ImportedDateWarning>
+  >({});
 
   // Real-time deterministic Fast-Pass Guardrail Scan (<2ms)
   const scanResult = useMemo(
@@ -183,6 +188,18 @@ export function Tab1MyProfileEditor({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+      {/* 0. Import Existing Resume (.pdf, .docx, .txt) */}
+      <ResumeImportCard
+        currentResume={value}
+        onImported={(nextResume, ambiguousDates) => {
+          const byRole: Record<string, ImportedDateWarning> = {};
+          for (const w of ambiguousDates) byRole[w.roleId] = w;
+          setImportedDateWarnings(byRole);
+          onChange(nextResume);
+        }}
+        onFocusRoleDates={(roleId) => handleFocusField(`dates-confirm-${roleId}`)}
+      />
+
       {/* 1. Top-of-Tab-1 GTM Role Track Selector */}
       <section
         aria-labelledby="role-track-heading"
@@ -536,8 +553,9 @@ export function Tab1MyProfileEditor({
                         : `Confirm these dates are accurate (${exp.startDate} – ${exp.isCurrentRole ? "Present" : exp.endDate || "?"}).`}
                       {!exp.datesConfirmed && (
                         <span className="block font-normal text-amber-900/80">
-                          New roles start with placeholder dates. Export and AI tailoring stay blocked
-                          until you confirm them (editing a date asks you to confirm again).
+                          {importedDateWarnings[exp.id]
+                            ? `Imported date "${importedDateWarnings[exp.id].rawDateText}" needs verification: ${importedDateWarnings[exp.id].reason} Export and AI tailoring stay blocked until you confirm.`
+                            : "New roles start with placeholder dates. Export and AI tailoring stay blocked until you confirm them (editing a date asks you to confirm again)."}
                         </span>
                       )}
                     </span>

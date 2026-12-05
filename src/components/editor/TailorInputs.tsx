@@ -29,9 +29,23 @@ export const emptyTarget = (): TargetJobInput => ({
 export function TargetInputs({
   target,
   onChange,
+  companyUrl,
+  onCompanyUrlChange,
+  companyMissionNotes,
+  onCompanyMissionNotesChange,
+  analyzing,
+  analyzeError,
+  onAnalyze,
 }: {
   target: TargetJobInput;
   onChange: (next: TargetJobInput) => void;
+  companyUrl: string;
+  onCompanyUrlChange: (next: string) => void;
+  companyMissionNotes: string;
+  onCompanyMissionNotesChange: (next: string) => void;
+  analyzing: boolean;
+  analyzeError: string;
+  onAnalyze: () => void;
 }) {
   const save = (patch: Partial<TargetJobInput>) =>
     onChange({ ...target, ...patch });
@@ -42,7 +56,7 @@ export function TargetInputs({
   return (
     <fieldset className="space-y-3 text-xs font-medium text-slate-700">
       <legend className="text-sm font-bold text-slate-900">
-        1. Target job
+        1. Target job &amp; company intelligence
       </legend>
       <label className="block">
         Job description
@@ -51,19 +65,66 @@ export function TargetInputs({
           className={field}
           value={target.description}
           onChange={(e) => save({ description: e.target.value })}
-          placeholder="Paste the job description here."
+          placeholder="Paste the job description here (or supply a public job posting URL below)."
         />
       </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          Job posting URL{" "}
+          <span className="font-normal">(optional; detects ATS &amp; fetches safely)</span>
+          <input
+            type="url"
+            className={field}
+            value={target.jobUrl}
+            onChange={(e) => save({ jobUrl: e.target.value })}
+            placeholder="https://boards.greenhouse.io/company/jobs/123"
+          />
+        </label>
+        <label className="block">
+          Company website URL{" "}
+          <span className="font-normal">(optional; public About/Mission page)</span>
+          <input
+            type="url"
+            className={field}
+            value={companyUrl}
+            onChange={(e) => onCompanyUrlChange(e.target.value)}
+            placeholder="https://company.com/about"
+          />
+        </label>
+      </div>
       <label className="block">
-        Job URL{" "}
-        <span className="font-normal">(optional reference; never fetched)</span>
-        <input
-          type="url"
+        Company mission &amp; values notes{" "}
+        <span className="font-normal">(optional fallback if site blocks automated fetch)</span>
+        <textarea
+          rows={2}
           className={field}
-          value={target.jobUrl}
-          onChange={(e) => save({ jobUrl: e.target.value })}
+          value={companyMissionNotes}
+          onChange={(e) => onCompanyMissionNotesChange(e.target.value)}
+          placeholder="Paste About Us, mission statement, cultural values, or key business challenges."
         />
       </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={primary}
+          data-testid="analyze-target-button"
+          disabled={
+            analyzing ||
+            (!target.description.trim() && !target.jobUrl.trim())
+          }
+          onClick={onAnalyze}
+        >
+          {analyzing ? "Analyzing target…" : "Analyze Target Role & Company"}
+        </button>
+        <span className="text-[11px] font-normal text-slate-500">
+          Detects ATS vendor, extracts Tier 1–3 keywords &amp; acronyms, and prioritizes mission context.
+        </span>
+      </div>
+      {analyzeError && (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-900">
+          {analyzeError}
+        </p>
+      )}
       <label className="block">
         Company mission
         <textarea

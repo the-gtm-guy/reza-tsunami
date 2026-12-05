@@ -5,6 +5,7 @@ import {
   type ResumeData,
   type ResumeBulletFramework,
 } from "../schema/resumeSchema.ts";
+import type { TargetCompanyProfile } from "../target/schema.ts";
 
 const short = z.string().trim().min(1).max(160);
 export const TargetJobInputSchema = z
@@ -138,6 +139,62 @@ export function versionForWin(
 ) {
   return digest(JSON.stringify([source, roleId, bulletId]));
 }
+/**
+ * Merges an optional `TargetCompanyProfile` into a relevance-only `TargetJobInput`.
+ * Strictly prioritization/relevance context (keywords, mission, values, business problems) —
+ * NEVER candidate evidence.
+ */
+export function mergeTargetProfileIntoInput(
+  target: TargetJobInput,
+  profile?: TargetCompanyProfile,
+): TargetJobInput {
+  if (!profile) return target;
+
+  const mergedTerms = [...target.terms];
+  for (const kw of profile.keywords) {
+    if (mergedTerms.length >= 100) break;
+    const dup = mergedTerms.some(
+      (t) =>
+        t.term.toLowerCase() === kw.term.toLowerCase() ||
+        (kw.acronym && t.acronym.toLowerCase() === kw.acronym.toLowerCase()),
+    );
+    if (!dup) {
+      mergedTerms.push({
+        term: kw.term.slice(0, 160),
+        acronym: kw.acronym.slice(0, 40),
+        tier: kw.tier,
+      });
+    }
+  }
+
+  const dedupeStrings = (a: string[], b: string[], cap: number) => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const s of [...a, ...b]) {
+      const clean = s.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key) && out.length < cap) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out;
+  };
+
+  return TargetJobInputSchema.parse({
+    ...target,
+    mission: (target.mission || profile.companyIndicators.missionStatement).slice(0, 1800),
+    values: dedupeStrings(target.values, profile.companyIndicators.culturalValues, 32),
+    businessProblems: dedupeStrings(
+      target.businessProblems,
+      profile.companyIndicators.topBusinessProblems,
+      32,
+    ),
+    terms: mergedTerms,
+  });
+}
+
 export async function sourceVersionHash(
   r: ResumeData,
   target: TargetJobInput,
