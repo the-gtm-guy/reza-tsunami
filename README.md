@@ -48,6 +48,28 @@ Score = Σ earned ÷ Σ applicable weight (pass = full, warn = half, fail = 0, N
 
 Download names: `options.filenameStyle: "ats"` (+ optional `options.targetRole`) on the export routes yields `FirstName-LastName-TargetRole-Resume.<ext>`; omitted keeps the legacy `First_Last_Resume`.
 
+## Tab 5 — LinkedIn Sync & Recruiter Parity
+
+`POST /api/linkedin-sync` writes a buyer-safe, search-weighted LinkedIn companion from the canonical resume and audits it — and, optionally, your pasted **live** profile — the way a Workday / Greenhouse reviewer compares the two side by side. Deterministic with **no API key**; nothing is stored, logged or cached (`Cache-Control: no-store`).
+
+**Request** `{ resume, target?, options?: { maskCurrentRoles?, resumeMaskCurrentRoles? }, existingLinkedinText? }`. `maskCurrentRoles` is LinkedIn **Confidentiality Mode** for current roles and **defaults to `true`** ("Currently Employed / Actively Prospecting — Mask Internal Dollar Quotas"). `target` is the keyword slice of the analyzed `TargetCompanyProfile` (`toAuditTarget`) — prioritization only, never evidence. `existingLinkedinText` (≤ 30,000 chars) is parsed in memory for the parity audit and never echoed back or sent to a provider.
+
+**Gate.** The canonical preflight runs first; `DEMO_PROFILE`, `DATES_UNCONFIRMED`, `UNRESOLVED_PLACEHOLDER` and `STAR_NARRATIVE` return `{ status: "blocked", preflight }` with Jump-to-Fix targets and **zero** provider calls. A masked role's raw-$ bullet is not a gate — that highlight is withheld per field instead.
+
+**Output (strict channel separation).**
+- **Headline ≤ 220 chars**: verified title (the target title only if you actually held it) | ICP/segment | verified methodology/tool/domain keywords ordered by the target's tiers | one buyer-safe anchor (rank/Club, the full multi-year attainment series — never a cherry-picked year — paired NRR · GRR, …). Lowest-priority keywords are dropped first.
+- **About**: a buyer-focused hook with verified Tier-1 terms inside the first ~265 characters (`foldIndex`, `aboveFold`, `tier1AboveFold`), then proof points from each role's Scope & Attainment Header and a verified tools line.
+- **Experience** per role: exact resume title, company and MM/YYYY dates; a 2–3 sentence **buyer-safe opening** (who you sell to / support, verified scope, deal-size *band* — never internal $); **3–5 recruiter highlights**: the role's scorecard line plus bullets adapted as `outcome — approach` (connector swapped, `by` dropped). A verbatim-copy guard rejects anything that equals or contains a resume bullet; a bullet that cannot be adapted is withheld with a rewrite request, never padded or paraphrased. Tools are only those named in the candidate's own text or selected on the role's scorecard.
+- **Pinned skills (5–10)**: candidate-verified titles, methodologies, tools, skills and certifications, ranked by target tier. Target requirements without resume evidence are returned as `honestGaps` (the same `honestGaps()` the tailoring flow uses) and are never pinned or written into public copy.
+
+**Confidentiality (fail-closed).** Effective mask = per-role flag OR (Confidentiality Mode AND current role) — the PR #1 additive rule. Masked roles use percentages, ranks and the standard ACV bands (`$25K/$75K/$150K/$300K/$500K/$1M` edges, or the role's custom band); raw quota, closed, pipeline, book and expansion dollars are omitted. While any role is masked, Headline, About and Pinned Skills are dollar-free too. A post-generation scan with `moneyFigures.ts` (`findRawDollarFigures`) withholds any offending line, sentence or highlight and reports the snippet — it never invents a replacement number.
+
+**Parity audit** (`parity.generated`, `parity.live`), Pass / Warn / Fail: 1 exact job title (inflation = fail, abbreviation = warn), 2 exact MM/YYYY dates (year-only = warn), 3 metric & attainment consistency (every %, $ and ACV band must match an exact resume figure; inflated or contradicting = fail), 4 confidentiality leak (raw $ in masked copy / masked parts of the live profile), 5 honest-gap & zero-fabrication (JD-only terms, STAR prose; private interview notes are checked **in the browser only**). `recruiterView` gives the side-by-side rows. These are local consistency checks, not a Workday or Greenhouse feature or certification.
+
+**Optional polish.** With `TAILOR_OPENAI_API_KEY`, `TAILOR_OPENAI_MODEL` and `TAILOR_ZERO_RETENTION=confirmed` set server-side, the Headline, About hook and openings may be rephrased. The packet carries only those already-scanned strings with employers replaced by `Company N`; never contact channels, the name, STAR notes, drafts, private evidence, bullets/highlights, the live paste, JD text or mission. A polished field is accepted only if it keeps every number, tool, title and employer token and adds none, stays in its limit, has no STAR/scaffold and no raw $ when masked; otherwise the verified wording stays.
+
+**Privacy & exports.** The browser sends a withheld identity (`projectForLinkedIn`) without notes, drafts or `confirmedWin`; the server strips them again and reports `privateFieldsDiscarded`. LinkedIn output lives only in Tab 5 state — it is not part of `ResumeData`, and `.docx` / `.pdf` downloads extract to identical text with or without a sync, even if LinkedIn output is attached to the request (tested).
+
 ## Layout
 | Path | Role |
 |---|---|
@@ -66,7 +88,9 @@ Download names: `options.filenameStyle: "ats"` (+ optional `options.targetRole`)
 | `src/lib/audit/*` | Real-bytes ATS simulator: `extract.ts` (mammoth/JSZip/pdf-parse), `checks.ts` (8 checks + score), `keywords.ts`, `service.ts` (`/api/ats-audit`), `client.ts` (request builder, Jump-to-Fix ids, download plan) |
 | `src/lib/export/filename.ts` | `fileBaseFor` (legacy) and `atsFilename` (`First-Last-Role-Resume.ext`) |
 | `src/components/editor/Tab4AtsAuditExport.tsx` | Tab 4 — ATS Audit & Export |
-| `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 panels |
+| `src/lib/linkedin/*` | LinkedIn sync: `generate.ts` (deterministic copy), `confidentiality.ts` (fail-closed scan), `parity.ts` (live parser + 5 checks + Recruiter View), `provider.ts` (optional guarded polish), `service.ts` (`/api/linkedin-sync`), `client.ts` / `privacy.ts` (browser request, local notes check) |
+| `src/components/editor/Tab5LinkedInSync.tsx` | Tab 5 — LinkedIn Sync & Recruiter Parity (`tab-5-panel`) |
+| `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 / 5 panels |
 | `src/lib/schema/resumeSchema.ts` | Canonical schema + additive fields (see below) |
 
 ## Changes to the canonical schema (all additive / defaulted)
@@ -107,6 +131,7 @@ npm test         # formatter, mask, preflight, privacy, PDF gate, and a 4-templa
 npm run build && npx next start -p 3100
 node scripts/e2e-http.ts   # hits both real routes and re-extracts the downloaded bytes
 node scripts/e2e-audit-http.ts   # /api/ats-audit across 4 templates x masked/unmasked, parity with the downloads
+node scripts/e2e-linkedin-http.ts   # /api/linkedin-sync masked/unmasked + live parity + demo gate; 8 downloads unaffected
 node scripts/export-samples.ts samples   # 4 templates x masked/full x docx/pdf
 ```
 
