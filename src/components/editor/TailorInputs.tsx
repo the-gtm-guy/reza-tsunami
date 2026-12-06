@@ -321,6 +321,10 @@ export function EvidenceForm({
             });
           }}
         />
+        <span className="mt-1 block font-normal text-slate-600">
+          A tool counts only if you also selected it for this role in Tab 1. Tools from other employers or from the
+          job description are never accepted.
+        </span>
       </label>
       <label className="block">
         Win category

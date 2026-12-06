@@ -7,6 +7,7 @@ import type { ResumeData, WorkExperienceEntry, RoleTrack } from "../schema/resum
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
 import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
+import { scorecardTagsFor } from "../resume/roleTracks.ts";
 import type { ScorecardRow } from "./types.ts";
 
 const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(1))}%`;
@@ -106,6 +107,8 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       if (value) rows.push({ ...base, metric, period, value });
     };
     const h = e.scopeHeader;
+    // Role-level tools = the track's typed array plus anything picked with the any-track tool picker.
+    const roleTools = scorecardTagsFor(h, track).tools.join(", ");
     add("Segment / territory", h.segmentOrTerritory);
     add("Buyer persona", h.targetPersona);
     add("Deal size / book summary", h.dealSizeOrBookSummary);
@@ -116,12 +119,12 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       add("Sales cycle", h.ae.salesCycleLength);
       add("Rank / Club", h.ae.rankOrClub);
       add("Methodologies (role-level)", h.ae.methodologies.join(", "));
-      add("Tools (role-level)", h.ae.tools.join(", "));
+      add("Tools (role-level)", roleTools);
     } else if (track === "SDR_BDR") {
       const s = h.sdr;
       if (s.sqoOrMeetingAttainmentPct !== null) add(`${s.quotaMetric || "SQO/Meeting"} quota attainment`, pct(s.sqoOrMeetingAttainmentPct), s.attainmentPeriodLabel || s.attainmentCadence.toLowerCase());
       if (s.pipelineSourcedUsd !== null) add("Qualified pipeline sourced", formatUsdCompact(s.pipelineSourcedUsd), s.pipelineWindowLabel);
-      add("Outbound stack (role-level)", s.outboundMotionTags.join(", "));
+      add("Outbound stack (role-level)", roleTools);
     } else if (track === "CUSTOMER_SUCCESS") {
       const c = h.cs;
       if (c.bookSizeArr !== null) add("Book ARR", formatUsdCompact(c.bookSizeArr));
@@ -130,7 +133,7 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       if (c.logoChurnPct !== null) add("Logo churn", pct(c.logoChurnPct));
       if (c.expansionArr !== null) add("Expansion ARR", formatUsdCompact(c.expansionArr));
       add("Scalable systems (role-level)", c.scalableSystems.join(", "));
-      add("Tools (role-level)", c.tools.join(", "));
+      add("Tools (role-level)", roleTools);
     } else if (track === "SALES_DEVELOPMENT_MANAGER") {
       const s = sdmOf(h);
       if (s.teamSize !== null) add("Reps managed", String(s.teamSize));
@@ -140,7 +143,7 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       add("Average ramp time", s.avgRampTime);
       if (s.sqoConversionRate !== null) add("SQO conversion", pct(s.sqoConversionRate));
       add("Programs & coaching (role-level)", s.programsAndCoaching.join(", "));
-      add("Tools (role-level)", s.tools.join(", "));
+      add("Tools (role-level)", roleTools);
     } else if (track === "SALES_ENABLEMENT") {
       const s = enablementOf(h);
       add("Org supported", s.supportedOrgSize);
@@ -148,7 +151,7 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       if (s.adoptionOrCertificationPct !== null) add("Adoption / certification", pct(s.adoptionOrCertificationPct));
       add("Win-rate / quota lift", s.winRateOrQuotaLift);
       add("Programs built (role-level)", s.programsBuilt.join(", "));
-      add("Tools (role-level)", s.tools.join(", "));
+      add("Tools (role-level)", roleTools);
     } else if (track === "REVOPS") {
       const s = revopsOf(h);
       add("Org / revenue scale", s.orgOrRevenueScale);
@@ -156,7 +159,7 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       add("Funnel conversion lift", s.funnelConversionLift);
       add("Cycle / efficiency gain", s.cycleOrEfficiencyGain);
       add("Core remit (role-level)", s.coreRemit.join(", "));
-      add("Tools (role-level)", s.tools.join(", "));
+      add("Tools (role-level)", roleTools);
     } else if (track === "SALES_OPS_MANAGEMENT") {
       const s = salesOpsOf(h);
       add("Team / org supported", s.teamOrOrgSupported);
@@ -164,8 +167,9 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       add("Deal desk SLA", s.dealDeskSlaTurnaround);
       add("Territory & quota scope", s.territoryQuotaScope);
       add("Core remit (role-level)", s.coreRemit.join(", "));
-      add("Tools (role-level)", s.tools.join(", "));
+      add("Tools (role-level)", roleTools);
     } else {
+      add("Tools (role-level)", roleTools);
       for (const k of h.general.kpis) {
         if (!k.label.trim() || k.value === null) continue;
         const unit = k.unit.trim();

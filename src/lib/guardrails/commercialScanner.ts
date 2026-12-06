@@ -7,6 +7,7 @@ import type {
   WorkExperienceEntry,
 } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
+import { scorecardTagsFor } from "../resume/roleTracks.ts";
 
 // ---------------------------------------------------------------------------
 // 1. Guardrail Finding Schema & Types
@@ -248,7 +249,7 @@ function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): Gua
   });
   if (track === "SALES_DEVELOPMENT_MANAGER") {
     const s = sdmOf(h);
-    const context = s.teamSize !== null || s.programsAndCoaching.length > 0 || s.tools.length > 0;
+    const context = s.teamSize !== null || s.programsAndCoaching.length > 0 || scorecardTagsFor(h, track).tools.length > 0;
     const outcome =
       s.teamQuotaAttainmentPct !== null || s.pctRepsAtQuota !== null || s.teamPipelineSourced !== null ||
       s.avgRampTime.trim() !== "" || s.sqoConversionRate !== null;
@@ -262,7 +263,7 @@ function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): Gua
     }
   } else if (track === "SALES_ENABLEMENT") {
     const s = enablementOf(h);
-    const context = s.supportedOrgSize.trim() !== "" || s.programsBuilt.length > 0 || s.tools.length > 0;
+    const context = s.supportedOrgSize.trim() !== "" || s.programsBuilt.length > 0 || scorecardTagsFor(h, track).tools.length > 0;
     const outcome = s.rampTimeReduction.trim() !== "" || s.adoptionOrCertificationPct !== null || s.winRateOrQuotaLift.trim() !== "";
     if (context && !outcome) {
       return tip(
@@ -274,7 +275,7 @@ function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): Gua
     }
   } else if (track === "REVOPS") {
     const s = revopsOf(h);
-    const context = s.orgOrRevenueScale.trim() !== "" || s.coreRemit.length > 0 || s.tools.length > 0;
+    const context = s.orgOrRevenueScale.trim() !== "" || s.coreRemit.length > 0 || scorecardTagsFor(h, track).tools.length > 0;
     const outcome = s.forecastAccuracyPct !== null || s.funnelConversionLift.trim() !== "" || s.cycleOrEfficiencyGain.trim() !== "";
     if (context && !outcome) {
       return tip(
@@ -286,7 +287,7 @@ function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): Gua
     }
   } else if (track === "SALES_OPS_MANAGEMENT") {
     const s = salesOpsOf(h);
-    const context = s.teamOrOrgSupported.trim() !== "" || s.territoryQuotaScope.trim() !== "" || s.coreRemit.length > 0 || s.tools.length > 0;
+    const context = s.teamOrOrgSupported.trim() !== "" || s.territoryQuotaScope.trim() !== "" || s.coreRemit.length > 0 || scorecardTagsFor(h, track).tools.length > 0;
     const outcome = s.forecastAccuracyPct !== null || s.dealDeskSlaTurnaround.trim() !== "";
     if (context && !outcome) {
       return tip(
@@ -365,7 +366,7 @@ export function scanWorkExperienceFastPass(
   if (effectiveTrack === "SDR_BDR") {
     const { sdr } = entry.scopeHeader;
     if (
-      sdr.outboundMotionTags.length > 0 &&
+      scorecardTagsFor(entry.scopeHeader, "SDR_BDR").tools.length > 0 &&
       sdr.sqoOrMeetingAttainmentPct === null &&
       sdr.pipelineSourcedUsd === null
     ) {

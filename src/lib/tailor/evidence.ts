@@ -12,6 +12,8 @@ import {
   type ResumeBullet, type ResumeData, type RoleTrack, type ScopeHeader,
 } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { selectedToolsOf } from "../resume/roleTools.ts";
+import { TOOL_NAMES, companyOwnsTool, detectTools, findCatalogTool, mentionsTool, normalizeToolName } from "../resume/toolCatalog.ts";
 import { preflightForTailoring } from "../export/preflight.ts";
 import { isRoleMasked } from "../resume/mask.ts";
 import { findMaskLeakFigures } from "../resume/moneyFigures.ts";
@@ -265,7 +267,10 @@ function measurement(outcome: string, kpi: string, atoms: Atom[], track: RoleTra
 const catalog = [...new Set([...SDR_STACK_TAGS, ...AE_TOOLS, ...AE_METHODOLOGIES, ...CS_TOOLS, ...CS_SCALABLE_SYSTEMS])];
 /** Every known PRODUCT/method name, including the 2026.2 tracks' tools. Used for the prose deny
  * check on every track: naming a known product the win did not attest fails closed. */
-const productCatalog = [...new Set([...catalog, ...NEW_TRACK_TOOLS])];
+const productCatalog = [...new Set([...catalog, ...NEW_TRACK_TOOLS, ...TOOL_NAMES])];
+/** Methods / programs-like names that are not in the shared tool catalog (MEDDPICC, Health Scoring ...):
+ * checked with the original matcher. Catalog tools go through the context-guarded detector. */
+const legacyNames = productCatalog.filter((n) => !findCatalogTool(n));
 /** Programs / remits of the 2026.2 tracks. Attestable in a win only on a role whose own scorecard
  * selected them; never a prose deny term (they are ordinary words such as "onboarding"). */
 const programCatalog = [...new Set<string>([...SDM_PROGRAMS, ...ENABLEMENT_PROGRAMS, ...REVOPS_REMIT, ...SALES_OPS_REMIT])];
@@ -282,6 +287,9 @@ function allowedTools(s: ScopeHeader, track: RoleTrack): readonly string[] {
 // Lower-case 'outreach' in 'personalizing outreach' is not the SDR product.
 // Explicit product syntax ('using outreach') or title case DOES count.
 function mentions(text: string, name: string): boolean {
+  // Catalog tools (and their aliases) use the shared context-guarded detector so ordinary words
+  // such as "slack", "close", "notion" or "make" are never read as a product.
+  if (findCatalogTool(name)) return mentionsTool(text, name);
   if (/^(?:outreach|gong|clay|catalyst|spin|challenger|apollo|seismic|spiff)$/i.test(name)) {
     return new RegExp(`\\b${escape(name)}\\b`).test(text) || new RegExp(`\\b(?:using|with|in|via) ${escape(name)}\\b`, "i").test(text);
   }
@@ -315,22 +323,33 @@ export function choicesForWin(resume: ResumeData, roleId: string, bulletId: stri
   const allowed = allowedTools(s, track);
   const tools: string[] = [];
   const lookup = lookupCatalog(track);
+  const roleSelected = allowed.map((x) => lc(normalizeToolName(x)));
   for (const value of win.tools) {
-    const t = flat(value), known = lookup.find(x => lc(x) === lc(t));
-    if (!t || t.length > 60 || !/^[\p{L}][\p{L}\p{N}+.# /&-]*$/u.test(t)) return [];
-    // GENERAL has no role stack picker: a non-catalogue tool may be explicitly
-    // attested in THIS win. Global skills and other employers never supply tools.
-    if (known ? !allowed.includes(known) : track !== "GENERAL" || numeric(t)) return [];
+    // Aliases resolve to the catalog spelling ("Claude" -> "Anthropic (Claude)"); custom names stay as typed.
+    const t = normalizeToolName(flat(value)), known = lookup.find(x => lc(x) === lc(t));
+    if (!t || t.length > 60 || !(findCatalogTool(t) || /^[\p{L}][\p{L}\p{N}+.# /&-]*$/u.test(t))) return [];
+    const inRole = roleSelected.includes(lc(t));
+    // A catalogue tool, or a custom one, counts only when it is selected on THIS role. GENERAL keeps
+    // its original per-win attestation for names outside the original catalogue. Global skills,
+    // other employers and the JD never supply tools.
+    if (known ? !inRole : !(inRole || (track === "GENERAL" && !numeric(t)))) return [];
     if (!tools.some(x => lc(x) === lc(t))) tools.push(known ?? t);
   }
   const prose = [outcome, action, kpi].join("; ");
-  if (productCatalog.some(t => mentions(prose, t) && !tools.some(x => lc(x) === lc(t)))) return [];
-  // Other per-win custom tool names are a DENY check only, never affirmative evidence.
-  const elsewhere = new Set(resume.workExperience.flatMap(r => r.bullets.flatMap(b => b.confirmedWin?.tools ?? [])));
-  if ([...elsewhere].some(t => t && t.length <= 60 && !tools.some(x => lc(x) === lc(t)) && mentions(prose, t))) return [];
+  const declared = new Set(tools.map(x => lc(normalizeToolName(x))));
+  // Naming a catalogue product (or any alias) the win did not attest fails closed. An employer that
+  // shares the product's name ("Slack Technologies") may still appear as the employer.
+  if (detectTools(prose).some(d => !declared.has(lc(d)) && !companyOwnsTool(role.company, d))) return [];
+  if (legacyNames.some(t => mentions(prose, t) && !declared.has(lc(normalizeToolName(t))))) return [];
+  // Tools attested in other wins or selected on OTHER roles are a DENY check only, never affirmative evidence.
+  const elsewhere = new Set([
+    ...resume.workExperience.flatMap(r => r.bullets.flatMap(b => b.confirmedWin?.tools ?? [])),
+    ...resume.workExperience.filter(r => r.id !== role.id).flatMap(r => selectedToolsOf(r.scopeHeader, r.roleTrackOverride ?? resume.roleTrack)),
+  ]);
+  if ([...elsewhere].some(t => t && t.length <= 60 && !declared.has(lc(normalizeToolName(t))) && mentions(prose, normalizeToolName(t)) && !companyOwnsTool(role.company, t))) return [];
   // A global skill is never a tool source. In explicit instrumental syntax it can
   // disqualify an unconfirmed name without treating every ordinary skill word as a brand.
-  if (resume.skills.some(t => t && t.length <= 60 && !tools.some(x => lc(x) === lc(t)) &&
+  if (resume.skills.some(t => t && t.length <= 60 && !declared.has(lc(normalizeToolName(t))) &&
     new RegExp(`\\b(?:using|via|configuring|deploying|integrating|working in) ${escape(t)}(?![\\p{L}\\p{N}])`, "iu").test(prose))) return [];
   const measured = kpi ? measurement(outcome, kpi, inventory(s, track), track) : null;
   if (kpi ? !measured : category === "outcome" || numeric(outcome) || /\b(?:achieved|reached|met|beat|exceeded|missed|above|below|over|under|surpassed|exceeding) (?:the |my |our )?(?:quota|target)\b/i.test(outcome)) return [];

@@ -22,6 +22,7 @@ import { isCurrentRole, isRoleMasked } from "../resume/mask.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { selectedToolsOf } from "../resume/roleTools.ts";
 import { pivotCue } from "../resume/pivot.ts";
 import {
   ABOUT_FOLD_CHARS,
@@ -312,7 +313,11 @@ function buildEntry(ctx: Ctx, e: WorkExperienceEntry): LinkedInExperienceEntry {
       });
       return;
     }
-    highlights.push({ text: adapted, framework: b.framework, source: "bullet", bulletIndex: j, tools: toolsIn(adapted) });
+    // Inline tool verification: catalog names in the highlight plus any custom tool this role selected.
+    const customHere = tools.tools.filter(
+      (t) => toolsIn(t).length === 0 && new RegExp(`(?<![\\p{L}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(adapted),
+    );
+    highlights.push({ text: adapted, framework: b.framework, source: "bullet", bulletIndex: j, tools: uniqueCi([...toolsIn(adapted), ...customHere]) });
   });
 
   const kept = highlights.slice(0, MAX_HIGHLIGHTS);
@@ -375,13 +380,21 @@ interface Evidence {
   tools: string[];
   methods: string[];
   titles: string[];
+  /** Tools the candidate selected on a role (presets AND custom entries): verified, vocabulary-independent. */
+  roleTools: string[];
 }
+
+/** A catalog/vocabulary tool, or a tool the candidate selected on one of their roles (custom included). */
+const isToolName = (evidence: Evidence, t: string): boolean =>
+  toolsIn(t).length > 0 || evidence.roleTools.some((x) => x.toLowerCase() === t.toLowerCase());
 
 function evidenceOf(resume: ResumeData): Evidence {
   const text: string[] = [];
   const tools: string[] = [];
   const methods: string[] = [];
+  const roleTools: string[] = [];
   for (const e of resume.workExperience) {
+    roleTools.push(...selectedToolsOf(e.scopeHeader, roleTrackFor(resume, e)));
     text.push(e.roleTitle, ...e.bullets.map((b) => b.finalBullet).filter(Boolean));
     text.push(buildScopeHeader(e.scopeHeader, roleTrackFor(resume, e), { mask: true }).text);
     const v = roleVerifiedTools(resume, e);
@@ -394,6 +407,7 @@ function evidenceOf(resume: ResumeData): Evidence {
     tools: uniqueCi([...tools, ...resume.skills.flatMap((s) => toolsIn(s)), ...resume.skills]),
     methods: uniqueCi(methods),
     titles: uniqueCi(resume.workExperience.map((e) => e.roleTitle)),
+    roleTools: uniqueCi(roleTools),
   };
 }
 
@@ -418,7 +432,7 @@ function searchTerms(evidence: Evidence, terms: Term[], gaps: Set<string>): stri
       const own = [...evidence.methods, ...evidence.tools].find((x) => mentions(x, t.term, t.acronym));
       return own ?? t.term;
     });
-  return uniqueCi([...verifiedTargetTerms, ...evidence.methods, ...evidence.tools.filter((t) => toolsIn(t).length > 0)]);
+  return uniqueCi([...verifiedTargetTerms, ...evidence.methods, ...evidence.tools.filter((t) => isToolName(evidence, t))]);
 }
 
 function buildHeadline(ctx: Ctx, primary: WorkExperienceEntry | null, target: LinkedInTarget | null, terms: string[]): string {
@@ -537,7 +551,7 @@ function buildAbout(ctx: Ctx, primary: WorkExperienceEntry | null, terms: Term[]
   const verifiedTier1 = ordered.filter((s) => tier1.some((t) => mentions(s, t.term, t.acronym) || mentions(t.term, s)));
   const firstNorm = ` ${normWords(first)} `;
   const hookTerms = uniqueCi([...verifiedTier1, ...ordered]).filter((s) => !firstNorm.includes(` ${normWords(s)} `)).slice(0, 5);
-  const isTool = (s: string) => toolsIn(s).length > 0 || [...evidence.methods, ...evidence.tools].some((x) => x.toLowerCase() === s.toLowerCase());
+  const isTool = (s: string) => isToolName(evidence, s) || [...evidence.methods, ...evidence.tools].some((x) => x.toLowerCase() === s.toLowerCase());
   const kit = hookTerms.filter(isTool);
   const focus = hookTerms.filter((s) => !isTool(s));
   const hook = [first];
@@ -553,7 +567,7 @@ function buildAbout(ctx: Ctx, primary: WorkExperienceEntry | null, terms: Term[]
     if (!header.text) continue;
     proof.push(`• ${e.roleTitle}, ${e.company}: ${header.text.replace(/ \| /g, " · ")}`);
   }
-  const allTools = uniqueCi([...evidence.methods, ...evidence.tools.filter((t) => toolsIn(t).length > 0)]);
+  const allTools = uniqueCi([...evidence.methods, ...evidence.tools.filter((t) => isToolName(evidence, t))]);
   const parts = [hookText];
   if (proof.length) parts.push(["Proof points:", ...proof].join("\n"));
   if (allTools.length) parts.push(`Tools & methods: ${allTools.join(" · ")}`);

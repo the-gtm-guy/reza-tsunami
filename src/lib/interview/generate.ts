@@ -38,6 +38,7 @@ import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
 import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
 import { scorecardTagsFor, trackLabel } from "../resume/roleTracks.ts";
+import { detectTools, findCatalogTool } from "../resume/toolCatalog.ts";
 import { detectPivot, themesInText } from "../resume/pivot.ts";
 import { MISSED_TARGET, careerTransitionQuestion, chooseQuestion, targetAngleFor, type QuestionSpec } from "./questions.ts";
 import {
@@ -124,7 +125,10 @@ const ALL_TAGS: readonly string[] = [...new Set([...SDR_STACK_TAGS, ...AE_METHOD
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Known tools/methods literally named in `text` (case-sensitive: "outreach" ≠ Outreach). */
 export function tagsIn(text: string): string[] {
-  return ALL_TAGS.filter((t) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(t)}(?![\\p{L}\\p{N}])`, "u").test(text));
+  // Catalog tools use the shared context-aware detector ("close deals" is not Close CRM);
+  // methodologies and scalable systems keep the original case-sensitive match.
+  const legacy = ALL_TAGS.filter((t) => !findCatalogTool(t) && new RegExp(`(?<![\\p{L}\\p{N}])${esc(t)}(?![\\p{L}\\p{N}])`, "u").test(text));
+  return [...detectTools(text), ...legacy];
 }
 
 function roleLevelTags(e: WorkExperienceEntry, track: RoleTrack): string[] {

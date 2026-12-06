@@ -17,6 +17,7 @@ import {
   sdmOf,
 } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { findCatalogTool, normalizeToolName } from "../resume/toolCatalog.ts";
 import { termPresent } from "./target.ts";
 
 /** This index answers only “do we have evidence of this requirement anywhere?”
@@ -29,24 +30,29 @@ export function roleSignals(h: ScopeHeader, t: RoleTrack) {
     if (v !== null) labels.push(...names);
   };
   switch (t) {
-    case "ACCOUNT_EXECUTIVE":
-      skills.push(...h.ae.tools, ...h.ae.methodologies);
+    case "ACCOUNT_EXECUTIVE": {
+      // Tools = the legacy AE array plus anything selected with the any-track picker (roleTools).
+      const tags = scorecardTagsFor(h, t);
+      skills.push(...tags.tools, ...tags.methods);
       metric(h.ae.winRate, "win rate");
       metric(h.ae.acv, "ACV", "annual contract value");
       if (h.ae.salesCycleLength) labels.push("sales cycle");
       if (h.ae.multiYearAttainment.some((y) => y.attainmentPct !== null))
         labels.push("quota attainment");
       break;
-    case "CUSTOMER_SUCCESS":
-      skills.push(...h.cs.tools, ...h.cs.scalableSystems);
+    }
+    case "CUSTOMER_SUCCESS": {
+      const tags = scorecardTagsFor(h, t);
+      skills.push(...tags.tools, ...tags.methods);
       metric(h.cs.nrrPct, "NRR", "net revenue retention");
       metric(h.cs.grrPct, "GRR", "gross revenue retention");
       metric(h.cs.expansionArr, "expansion ARR");
       metric(h.cs.logoChurnPct, "logo churn");
       metric(h.cs.accountCount, "account count");
       break;
+    }
     case "SDR_BDR":
-      skills.push(...h.sdr.outboundMotionTags);
+      skills.push(...scorecardTagsFor(h, t).tools);
       metric(
         h.sdr.sqoOrMeetingAttainmentPct,
         h.sdr.quotaMetric || "SQO/Meeting quota",
@@ -89,6 +95,7 @@ export function roleSignals(h: ScopeHeader, t: RoleTrack) {
       break;
     }
     case "GENERAL":
+      skills.push(...scorecardTagsFor(h, t).tools);
       labels.push(
         ...h.general.kpis
           .filter((k) => k.value !== null && k.unit && k.label)
@@ -136,11 +143,14 @@ export function honestGaps(
   return terms
     .filter((t) => {
       // Common English ('outreach', 'excel') is not proof of having used that product.
-      const tool = products.find((p) =>
+      // Catalog tools resolve through their aliases ("Claude" -> "Anthropic (Claude)"); the
+      // candidate must hold the SAME canonical tool on a role. JD-only tools stay honest gaps.
+      const cat = [t.term, t.acronym].map((n) => (n ? findCatalogTool(n) : undefined)).find(Boolean);
+      const tool = cat?.name ?? products.find((p) =>
         [t.term, t.acronym].some((n) => p.toLowerCase() === n.toLowerCase()),
       );
       return tool
-        ? !skills.some((s) => s.toLowerCase() === tool.toLowerCase())
+        ? !skills.some((s) => normalizeToolName(s).toLowerCase() === tool.toLowerCase())
         : ![...skills, ...labels, ...verifiedText].some((s) =>
             termPresent(s, t),
           );

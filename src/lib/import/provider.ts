@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dedupeToolsCi } from "../resume/toolCatalog.ts";
 import {
   ATS_DATE_REGEX,
   ResumeDataSchema,
@@ -331,7 +332,8 @@ export async function maybeEnhanceWithProvider(
         sourceNorm.includes(normalizeForContainment(s)),
       );
       if (groundedSkills.length > 0) {
-        nextResume.skills = [...new Set(groundedSkills)];
+        // Known tool aliases ("ChiliPiper", "Sales Nav") resolve to the canonical spelling; no duplicates.
+        nextResume.skills = dedupeToolsCi(groundedSkills);
       }
     }
 

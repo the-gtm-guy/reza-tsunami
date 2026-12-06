@@ -10,6 +10,7 @@ import {
 
 type EducationEntry = ResumeData["education"][number];
 import { createBlankResume } from "../resume/profile.ts";
+import { detectTools, findCatalogTool } from "../resume/toolCatalog.ts";
 import { stripNameCredentials, type StrippedCredentialsResult } from "./credentials.ts";
 
 export interface ImportedDateWarning {
@@ -716,8 +717,11 @@ function parseListItems(lines: string[]): string[] {
     const withoutCategory = trimmed.replace(/^[A-Za-z0-9 &/+()-]{2,35}:\s+/, "");
     const tokens = withoutCategory.split(/\s*(?:,|;|\||•|·)\s*/);
     for (const token of tokens) {
-      const clean = token.trim().replace(/\.$/, "");
-      if (!clean || clean.length > 80) continue;
+      const trimmedToken = token.trim().replace(/\.$/, "");
+      if (!trimmedToken || trimmedToken.length > 80) continue;
+      // A whole list item that is a known tool or ATS alias ("ChiliPiper", "SLACK", "Sales Nav",
+      // "Github") becomes the canonical spelling, so variants never create duplicates.
+      const clean = findCatalogTool(trimmedToken)?.name ?? trimmedToken;
       const key = clean.toLowerCase();
       if (!seen.has(key)) {
         seen.add(key);
@@ -852,6 +856,18 @@ export function parseResumeTextHeuristic(rawText: string): ParsedResumeResult {
 
   // 5. Skills
   resume.skills = parseListItems(sections.skills);
+
+  // 5b. Tools the candidate wrote in a role's OWN bullets become that role's verified tools (catalog
+  // names only, context-guarded: "close deals" is not Close CRM). Nothing is inferred from the
+  // Skills list or from other roles. Custom tools are added by the candidate in Tab 1.
+  for (const exp of resume.workExperience) {
+    const found = detectTools(exp.bullets.map((b) => b.finalBullet).join("\n"));
+    if (!found.length) continue;
+    exp.scopeHeader = { ...exp.scopeHeader, roleTools: found };
+    warnings.push(
+      `${exp.roleTitle || "A role"}${exp.company ? ` @ ${exp.company}` : ""}: found ${found.join(", ")} in its bullets and selected ${found.length === 1 ? "it" : "them"} as verified tools for this role only. Review in Tab 1.`,
+    );
+  }
 
   // 6. Certifications (including stripped certification credentials)
   const parsedCerts = parseListItems(sections.certifications);

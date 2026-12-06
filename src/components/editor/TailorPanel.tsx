@@ -36,6 +36,7 @@ import {
   TargetInputs,
 } from "./TailorInputs";
 import { TargetBreakdownCard } from "./TargetBreakdownCard";
+import { TargetToolSelector } from "./TargetToolSelector";
 import {
   ApprovalRow,
   askServer,
@@ -310,6 +311,14 @@ export function TailorPanel({
           onAnalyze={() => void analyzeTarget()}
         />
         {targetProfile && <TargetBreakdownCard profile={targetProfile} />}
+        {targetProfile && (
+          <TargetToolSelector
+            variant="compact"
+            resume={resume}
+            targetProfile={targetProfile}
+            onChange={(next) => setResume(next)}
+          />
+        )}
         <div className="space-y-2">
           <h3 className="text-sm font-bold">2. Per-win evidence</h3>
           <p className="text-xs text-slate-600">
