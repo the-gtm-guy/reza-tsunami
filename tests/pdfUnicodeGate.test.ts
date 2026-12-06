@@ -91,7 +91,10 @@ test("5f. Download client surfaces the gate: pdf_unencodable first, ok (with sub
 });
 
 test("5g. The preview page wires the gate (warning dialog, .docx recommendation, explicit acceptance)", () => {
-  const src = fs.readFileSync(new URL("../src/app/preview/page.tsx", import.meta.url), "utf8");
+  // Downloads and the PDF confirmation gate now live in Tab 4 (ATS Audit & Export); the page keeps the rest.
+  const src =
+    fs.readFileSync(new URL("../src/app/preview/page.tsx", import.meta.url), "utf8") +
+    fs.readFileSync(new URL("../src/components/editor/Tab4AtsAuditExport.tsx", import.meta.url), "utf8");
   for (const needle of ["pdf_unencodable", "pdf-unicode-warning", "Download .docx instead (recommended)", "acceptPdfCharacterSubstitution", "preflight-issues", "demo-banner", "start-blank", "start-demo"]) {
     assert.ok(src.includes(needle), needle);
   }

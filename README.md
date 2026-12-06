@@ -27,6 +27,27 @@ Scope: $6M Mid-Market Book (45 Accounts) | Metrics: 112% NRR · 94% GRR · $1.1M
 "Mask Raw Dollar Quotas" (`scopeHeader.confidentialityMode`) swaps raw dollars for percentages + a deal-size band:
 `Scope: Mid-Market FinTech ($75K–$150K ACV · 4-mo cycle · 29% win rate) | Attainment: FY25: 127% · FY24: 104% · FY23: 91% · President's Club`
 
+## Tab 4 — real-file ATS audit and export
+
+`POST /api/ats-audit` builds your actual `.docx` and `.pdf` **in memory** with the canonical exporters (after the same minimise → mask → preflight pipeline), reads them back, runs 8 deterministic Pass / Warn / Fail checks and returns a transparent 0–100 **ATS Structural Readiness Score**. Nothing is stored, logged or returned as a file. If the export preflight would withhold the files, the response is `{ status: "blocked", preflight }` with a jump-to-fix target per issue and no files are generated.
+
+| # | Check (weight) | Reads |
+|---|---|---|
+| 1 | Contact Visibility (14) | name + every supplied channel intact in the top body lines of both extractions |
+| 2 | Linear Reading Order (16) | every block in order, per role: Role/Date → Scope & Attainment Header → Bullet 1…N |
+| 3 | Standard Section Headers (10) | ATS-standard labels, each on its own line; Heading 2 style in the `.docx` |
+| 4 | Date Parsability (12) | MM/YYYY or Present, `datesConfirmed`, chronology, intact in both files |
+| 5 | DOCX XML Hygiene (12) | `word/document.xml` + package parts: no `<w:tbl>`, text boxes, drawings, header/footer parts, fields, hidden text; ATS-safe fonts, ≥10pt, 0.5–1.0in margins |
+| 6 | PDF Encoding & Selectable Text (10) | pdf-parse text layer, no images/links, base-14 WinAnsi `?` substitutions (→ **recommends .docx**) |
+| 7 | Target Keyword Coverage & Anti-Stuffing (12) | Tier 1/2/3 terms + full-term/acronym pairs; >5 identical occurrences is flagged. Excluded (N/A) with no target. Gaps are never added or treated as evidence |
+| 8 | Export Integrity & Masking Safety (14) | <2 MB, clean `FirstName-LastName-TargetRole-Resume.ext`, no UI metadata/scaffolds/STAR notes, no leaked dollars in masked roles or document text |
+
+Score = Σ earned ÷ Σ applicable weight (pass = full, warn = half, fail = 0, N/A excluded). The request carries only what the files render: the browser strips `interviewStarNotes`, `rawText`, `confirmedWin` and `verifiedMetrics` first, and sends only the keyword tiers / platform / recommended format / job title of the target (never JD or mission text). The Tab 4 UI shows the score card, the 8 rows with **Jump to Fix**, a **What the ATS Actually Sees** viewer (extracted `.docx` / `.pdf` text; Tier 1 matches highlighted in the viewer only), vendor-aware downloads (**.DOCX (Recommended)** for Workday/Taleo/iCIMS/SmartRecruiters/Unknown, both for Greenhouse/Lever; any PDF `?` substitution overrides to .docx and keeps the confirmation gate) and auto-clears results when text, template, masking or target change.
+
+**Honest coverage:** these checks verify real local extraction (`mammoth` + WordprocessingML XML + `pdf-parse`) and structural best practices. They are not an official certification from, and do not guarantee a pass in, Workday, Taleo, Greenhouse, Lever, iCIMS or any other vendor's parser.
+
+Download names: `options.filenameStyle: "ats"` (+ optional `options.targetRole`) on the export routes yields `FirstName-LastName-TargetRole-Resume.<ext>`; omitted keeps the legacy `First_Last_Resume`.
+
 ## Layout
 | Path | Role |
 |---|---|
@@ -42,7 +63,10 @@ Scope: $6M Mid-Market Book (45 Accounts) | Metrics: 112% NRR · 94% GRR · $1.1M
 | `src/lib/export/pdf.ts` | pdf-lib text-layer PDF, classic xref, per-glyph measuring |
 | `src/app/api/export-docx`, `export-pdf` | `POST { resume, options?: { maskCurrentRoles?, acceptPdfCharacterSubstitution? } }` |
 | `src/components/templates/*` | ClassicExecutive, ModernTech, CorporateStandard, HybridPivot |
-| `src/app/preview/page.tsx` | Live preview + mask toggle + template picker + downloads |
+| `src/lib/audit/*` | Real-bytes ATS simulator: `extract.ts` (mammoth/JSZip/pdf-parse), `checks.ts` (8 checks + score), `keywords.ts`, `service.ts` (`/api/ats-audit`), `client.ts` (request builder, Jump-to-Fix ids, download plan) |
+| `src/lib/export/filename.ts` | `fileBaseFor` (legacy) and `atsFilename` (`First-Last-Role-Resume.ext`) |
+| `src/components/editor/Tab4AtsAuditExport.tsx` | Tab 4 — ATS Audit & Export |
+| `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 panels |
 | `src/lib/schema/resumeSchema.ts` | Canonical schema + additive fields (see below) |
 
 ## Changes to the canonical schema (all additive / defaulted)
@@ -82,10 +106,12 @@ npm ci           # zod MUST stay on v3 (canonical schema uses errorMap); TypeScr
 npm test         # formatter, mask, preflight, privacy, PDF gate, and a 4-template × 2-format × 5-scenario matrix re-extracted with mammoth/WordprocessingML, pdf-parse and poppler
 npm run build && npx next start -p 3100
 node scripts/e2e-http.ts   # hits both real routes and re-extracts the downloaded bytes
+node scripts/e2e-audit-http.ts   # /api/ats-audit across 4 templates x masked/unmasked, parity with the downloads
 node scripts/export-samples.ts samples   # 4 templates x masked/full x docx/pdf
 ```
 
 ## Gotchas worth knowing
+- `mammoth`, `jszip` and `pdf-parse` are runtime `dependencies` (the audit and the resume importer use them in route handlers), so `npm ci --omit=dev` works.
 - **pdf-parse 1.1.1 (pdf.js 1.10) reads a Buffer's whole underlying ArrayBuffer and ignores `byteOffset`.** Pooled Buffers (`fs.readFileSync`, `Buffer.from`) make it parse random memory ("bad XRef entry"). Always pass `new Uint8Array(bytes)`. Import it as `pdf-parse/lib/pdf-parse.js`.
 - pdf-lib `widthOfTextAtSize` subtracts kerning but `drawText` doesn't apply it; the exporter measures per glyph.
 - PDF uses base-14 fonts (Arial/Helvetica/Calibri/Verdana → Helvetica; Georgia/Garamond/Times → Times). Non-WinAnsi characters become `?`; the PDF route now refuses to do that silently (see the PDF Unicode gate above) and reports accepted substitutions via `X-Export-Substituted-Chars` / `X-Export-Substituted-List`.

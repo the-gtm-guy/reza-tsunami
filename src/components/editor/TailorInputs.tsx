@@ -61,6 +61,7 @@ export function TargetInputs({
       <label className="block">
         Job description
         <textarea
+          id="tab2-job-description"
           rows={5}
           className={field}
           value={target.description}

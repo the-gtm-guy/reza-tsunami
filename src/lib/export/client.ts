@@ -15,6 +15,10 @@ export type ExportKind = "docx" | "pdf";
 export interface ExportRequestOptions {
   maskCurrentRoles?: boolean;
   acceptPdfCharacterSubstitution?: boolean;
+  /** "ats" = FirstName-LastName-TargetRole-Resume.<ext>; omitted = legacy First_Last_Resume. */
+  filenameStyle?: "ats";
+  /** Naming only (never rendered in the file). */
+  targetRole?: string;
 }
 
 /** Returns a copy of `resume` with private/non-rendered fields removed. Never mutates. */
