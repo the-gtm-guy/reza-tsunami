@@ -222,13 +222,13 @@ export function ApprovalRow({
       className="space-y-3 rounded-lg border border-slate-200 bg-white p-3"
       data-testid="tailor-diff"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h5 className="text-sm font-semibold">
           Bullet {win.role.bullets.indexOf(win.bullet) + 1}
         </h5>
         {verified?.badge && (
           <span
-            className={`rounded-full px-2 py-1 text-[11px] font-bold ${verified.badge === "Outcome Front-Loaded" ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}
+            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-bold ${verified.badge === "Outcome Front-Loaded" ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}
           >
             {verified.badge}
           </span>
@@ -240,7 +240,7 @@ export function ApprovalRow({
           or regenerate, then review again.
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="min-w-0 rounded-md bg-slate-50 p-2.5">
             <h6 className="text-xs font-bold text-slate-700">
               Original · {win.bullet.framework}

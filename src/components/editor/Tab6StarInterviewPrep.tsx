@@ -60,7 +60,7 @@ function Card({ card, index, copied, onCopy }: { card: StarCard; index: number; 
       <div className="flex flex-wrap items-start gap-2">
         <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">{index + 1}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Resume headline ({card.resumeHeadline.framework}) — exactly what the recruiter read</p>
+          <p className="text-[11px] font-semibold text-slate-500">Resume headline ({card.resumeHeadline.framework}) — exactly what the recruiter read</p>
           <p data-testid="star-headline" className="text-xs font-semibold text-slate-900">
             {card.resumeHeadline.text}
           </p>
@@ -72,7 +72,7 @@ function Card({ card, index, copied, onCopy }: { card: StarCard; index: number; 
       </div>
 
       <div className="mt-2 rounded-md bg-indigo-50 p-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-indigo-700">Likely behavioral question</p>
+        <p className="text-[11px] font-semibold text-indigo-700">Likely behavioral question</p>
         <p data-testid="star-question" className="text-xs font-semibold text-indigo-950">
           “{card.question.text}”
         </p>
@@ -104,8 +104,8 @@ function Card({ card, index, copied, onCopy }: { card: StarCard; index: number; 
       <div className="mt-2 space-y-1.5">
         {card.sections.map((s) => (
           <div key={s.part} data-star-part={s.part} className="rounded border border-slate-100 bg-slate-50 p-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              {PART_LABEL[s.part]} · {s.pct}% <span className="font-normal normal-case">(aim {s.target[0] === s.target[1] ? s.target[0] : `${s.target[0]}–${s.target[1]}`}%)</span>
+            <p className="text-[11px] font-semibold text-slate-500">
+              {PART_LABEL[s.part]} · {s.pct}% <span className="font-normal">(aim {s.target[0] === s.target[1] ? s.target[0] : `${s.target[0]}–${s.target[1]}`}%)</span>
             </p>
             <p className="text-xs leading-relaxed">
               <WithBlanks text={s.text} />
@@ -175,8 +175,8 @@ export function Tab6StarInterviewPrep({ resume, targetProfile }: Props) {
     }
   }
 
-  const primary = "rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
-  const secondary = "rounded-lg border border-slate-400 bg-white px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50";
+  const primary = "shrink-0 whitespace-nowrap rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
+  const secondary = "shrink-0 whitespace-nowrap rounded-lg border border-slate-400 bg-white px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50";
 
   return (
     <details id="tab-6-panel" data-testid="tab6" open className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">

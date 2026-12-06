@@ -512,7 +512,7 @@ export function TailorPanel({
                     key={JSON.stringify([role.id, i])}
                     className="space-y-2"
                   >
-                    <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                    <h4 className="text-xs font-bold text-slate-700">
                       {roleLabel(role, isRoleMasked(role, maskCurrent))}
                     </h4>
                     {rows.map((p) => (

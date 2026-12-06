@@ -187,7 +187,7 @@ export function Tab1MyProfileEditor({
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
+    <div className="w-full min-w-0 space-y-6">
       {/* 0. Import Existing Resume (.pdf, .docx, .txt) */}
       <ResumeImportCard
         currentResume={value}
@@ -205,10 +205,10 @@ export function Tab1MyProfileEditor({
         aria-labelledby="role-track-heading"
         className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Tab 1 · My Profile (2026–2027 Scorecard-First Standard)
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <span className="text-xs font-semibold text-slate-500">
+              Tab 1 · My Profile (2026–2027 scorecard-first standard)
             </span>
             <h2
               id="role-track-heading"
@@ -222,7 +222,7 @@ export function Tab1MyProfileEditor({
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
           {ROLE_TRACKS.map((track) => {
             const meta = ROLE_TRACK_META[track];
             const isSelected = value.roleTrack === track;
@@ -233,17 +233,17 @@ export function Tab1MyProfileEditor({
                 role="radio"
                 aria-checked={isSelected}
                 onClick={() => onChange({ ...value, roleTrack: track })}
-                className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition ${
+                className={`flex min-w-0 flex-col justify-between rounded-lg border p-3.5 text-left transition ${
                   isSelected
                     ? "border-slate-900 bg-slate-900 text-white shadow-sm"
                     : "border-slate-200 bg-slate-50/60 text-slate-900 hover:border-slate-300 hover:bg-white"
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold">{meta.label}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span className="min-w-0 text-sm font-bold">{meta.label}</span>
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                         isSelected
                           ? "bg-white/15 text-white"
                           : "bg-slate-200/80 text-slate-700"
@@ -266,16 +266,16 @@ export function Tab1MyProfileEditor({
         </div>
       </section>
 
-      {/* Main Split Grid: Left = Tab 1 Form Editor, Right = Sticky Live Commercial Guardrail Scanner */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
+      {/* Single full-width column: every card gets 100% of the workspace width (no nested side column). */}
+      <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Contact & Target Headline Card */}
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-              ATS Linear Contact Header (Never Placed in Document Header/Footer)
+            <h3 className="text-sm font-bold text-slate-800">
+              ATS linear contact header (never placed in the document header or footer)
             </h3>
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <label className="block text-xs font-medium text-slate-700">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block min-w-0 text-xs font-medium text-slate-700">
                 Full Name *
                 <input
                   id="contact-fullName"
@@ -288,10 +288,10 @@ export function Tab1MyProfileEditor({
                     })
                   }
                   placeholder="Enter full name"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </label>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block min-w-0 text-xs font-medium text-slate-700">
                 Target Role Headline
                 <input
                   id="contact-targetHeadline"
@@ -301,10 +301,10 @@ export function Tab1MyProfileEditor({
                     onChange({ ...value, targetHeadline: e.target.value })
                   }
                   placeholder="Enter target role title"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </label>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block min-w-0 text-xs font-medium text-slate-700">
                 Email *
                 <input
                   id="contact-email"
@@ -317,10 +317,10 @@ export function Tab1MyProfileEditor({
                     })
                   }
                   placeholder="name@domain.com"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </label>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block min-w-0 text-xs font-medium text-slate-700">
                 City, State
                 <input
                   id="contact-cityState"
@@ -333,7 +333,7 @@ export function Tab1MyProfileEditor({
                     })
                   }
                   placeholder="San Francisco, CA"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                  className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                 />
               </label>
               {([
@@ -341,35 +341,48 @@ export function Tab1MyProfileEditor({
                 ["linkedinUrl", "LinkedIn URL", "url"],
                 ["portfolioUrl", "Portfolio URL (optional)", "url"],
               ] as const).map(([key, label, type]) => (
-                <label key={key} className="block text-xs font-medium text-slate-700">
+                <label
+                  key={key}
+                  className={`block min-w-0 text-xs font-medium text-slate-700 ${
+                    key === "phone" ? "" : "sm:col-span-2"
+                  }`}
+                >
                   {label}
                   <input
                     id={`contact-${key}`}
                     type={type}
                     value={value.contact[key]}
                     onChange={(e) => onChange({ ...value, contact: { ...value.contact, [key]: e.target.value } })}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                   />
                 </label>
               ))}
             </div>
           </section>
 
+          {/* Commercial Guardrail Scanner: full-width collapsible summary bar above Work Experience */}
+          <CommercialGuardrailPanel
+            scanResult={scanResult}
+            onAddAeFiscalYear={handleAddAeFiscalYear}
+            onFocusField={handleFocusField}
+            onInsertBulletScaffold={handleInsertBulletScaffold}
+          />
+
           {/* Work Experience Section */}
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-64">
               <h3 className="text-base font-bold text-slate-900">
-                Work Experience & Scope Headers
+                Work Experience &amp; Scope Headers
               </h3>
               <p className="text-xs text-slate-500">
                 Each role renders a compact 1–2 line Scope & Attainment Header
-                immediately under your title BEFORE XYZ/CAR bullets.
+                immediately under your title before XYZ/CAR bullets.
               </p>
             </div>
             <button
               type="button"
               onClick={handleAddExperience}
-              className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
               + Add Role
             </button>
@@ -396,8 +409,8 @@ export function Tab1MyProfileEditor({
               >
                 {/* Role Metadata Row */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="shrink-0 rounded bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
                       Role #{expIdx + 1}
                     </span>
                     <span className="text-xs font-medium text-slate-500">
@@ -408,7 +421,7 @@ export function Tab1MyProfileEditor({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <label className="text-[11px] font-medium text-slate-600">
                       Role Track Override:
                       <select
@@ -437,8 +450,9 @@ export function Tab1MyProfileEditor({
                 </div>
 
                 {/* Basic Role Fields (MM/YYYY Enforced) */}
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
+                <div className="mt-4 space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block min-w-0 text-xs font-medium text-slate-700">
                     Role Title *
                     <input
                       id={`role-title-${exp.id}`}
@@ -451,11 +465,11 @@ export function Tab1MyProfileEditor({
                         }))
                       }
                       placeholder="Account Executive"
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                      className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
                     />
                   </label>
 
-                  <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
+                  <label className="block min-w-0 text-xs font-medium text-slate-700">
                     Company *
                     <input
                       id={`role-company-${exp.id}`}
@@ -468,11 +482,14 @@ export function Tab1MyProfileEditor({
                         }))
                       }
                       placeholder="Company Name"
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                      className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
                     />
                   </label>
+                </div>
 
-                  <label className="block text-xs font-medium text-slate-700">
+                {/* Dates & location: wide enough that MM/YYYY and "Present" never clip */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="block min-w-0 text-xs font-medium text-slate-700">
                     Start Date (MM/YYYY) *
                     <input
                       id={`role-start-${exp.id}`}
@@ -484,11 +501,11 @@ export function Tab1MyProfileEditor({
                         )
                       }
                       placeholder="MM/YYYY"
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                      className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
                     />
                   </label>
 
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label className="block min-w-0 text-xs font-medium text-slate-700">
                     End Date (MM/YYYY or Present) *
                     <input
                       id={`role-end-${exp.id}`}
@@ -501,11 +518,11 @@ export function Tab1MyProfileEditor({
                         )
                       }
                       placeholder="MM/YYYY"
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100"
+                      className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 disabled:bg-slate-100"
                     />
                   </label>
 
-                  <label className="flex items-center gap-2 pt-5 text-xs font-medium text-slate-700">
+                  <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-700 sm:pt-5">
                     <input
                       type="checkbox"
                       checked={exp.isCurrentRole}
@@ -522,7 +539,7 @@ export function Tab1MyProfileEditor({
                     Current Role
                   </label>
 
-                  <label className="block text-xs font-medium text-slate-700">
+                  <label className="block min-w-0 text-xs font-medium text-slate-700">
                     Location
                     <input
                       type="text"
@@ -534,12 +551,13 @@ export function Tab1MyProfileEditor({
                         }))
                       }
                       placeholder="City, ST or Remote"
-                      className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+                      className="mt-1 w-full min-w-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
                     />
                   </label>
+                </div>
 
                   <label
-                    className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs font-medium sm:col-span-2 lg:col-span-4 ${
+                    className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs font-medium ${
                       exp.datesConfirmed
                         ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                         : "border-amber-300 bg-amber-50 text-amber-950"
@@ -571,12 +589,12 @@ export function Tab1MyProfileEditor({
                   </label>
                 </div>
 
-                {/* 2. Structured Scope & Attainment Header (Rendered BEFORE Bullets) */}
+                {/* 2. Structured Scope & Attainment Header (rendered before bullets) */}
                 <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50/80 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                        Scope & Attainment Header (Rendered Before Bullets)
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-64">
+                      <h4 className="text-sm font-bold text-slate-800">
+                        Scope &amp; Attainment Header (rendered before bullets)
                       </h4>
                       <p className="text-[11px] text-slate-500">
                         Gives recruiters instant territory, buyer, and quota
@@ -585,7 +603,7 @@ export function Tab1MyProfileEditor({
                     </div>
 
                     {/* Confidentiality Mode Toggle */}
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                    <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
                       <input
                         type="checkbox"
                         checked={exp.scopeHeader.confidentialityMode}
@@ -605,8 +623,8 @@ export function Tab1MyProfileEditor({
                   </div>
 
                   {/* Common Scope Fields */}
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <label className="block text-xs font-medium text-slate-700">
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="block min-w-0 text-xs font-medium text-slate-700">
                       Segment or Territory
                       <input
                         id={`scope-segment-${exp.id}`}
@@ -622,11 +640,11 @@ export function Tab1MyProfileEditor({
                           }))
                         }
                         placeholder="e.g., Mid-Market · West Coast"
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                        className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                       />
                     </label>
 
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block min-w-0 text-xs font-medium text-slate-700">
                       Target Persona
                       <input
                         type="text"
@@ -641,11 +659,11 @@ export function Tab1MyProfileEditor({
                           }))
                         }
                         placeholder="e.g., VP Sales, CRO, RevOps"
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                        className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                       />
                     </label>
 
-                    <label className="block text-xs font-medium text-slate-700">
+                    <label className="block min-w-0 text-xs font-medium text-slate-700">
                       {effectiveTrack === "GENERAL"
                         ? "Key Results / KPI Summary"
                         : "Deal Size or Book Summary"}
@@ -666,7 +684,7 @@ export function Tab1MyProfileEditor({
                             ? "e.g., Order cycle time down 18%"
                             : "e.g., Full-Cycle Net-New SaaS"
                         }
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                        className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                       />
                     </label>
                   </div>
@@ -692,8 +710,8 @@ export function Tab1MyProfileEditor({
                   {/* Track-Specific Fields: SDR_BDR */}
                   {effectiveTrack === "SDR_BDR" && (
                     <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <label className="block text-xs font-medium text-slate-700">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Quota Cadence
                           <select
                             value={exp.scopeHeader.sdr.attainmentCadence}
@@ -711,14 +729,14 @@ export function Tab1MyProfileEditor({
                                 },
                               }))
                             }
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           >
                             <option value="QUARTERLY">Quarterly</option>
                             <option value="ANNUAL">Annual</option>
                           </select>
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           SQO / Meeting Attainment (%)
                           <input
                             id={`sdr-attainment-input-${exp.id}`}
@@ -742,11 +760,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Enter verified %"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Pipeline Sourced ($ USD)
                           <input
                             type="number"
@@ -768,13 +786,13 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Enter verified $"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           />
                         </label>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <label className="block text-xs font-medium text-slate-700">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Quota Period Label (optional)
                           <input
                             type="text"
@@ -792,10 +810,10 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="e.g., Q3"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           />
                         </label>
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Quota Metric
                           <select
                             value={exp.scopeHeader.sdr.quotaMetric}
@@ -814,14 +832,14 @@ export function Tab1MyProfileEditor({
                                 },
                               }))
                             }
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           >
                             <option value="">SQO/Meeting (neutral)</option>
                             <option value="SQO">SQO</option>
                             <option value="Meeting">Meeting</option>
                           </select>
                         </label>
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Pipeline Window (optional)
                           <input
                             type="text"
@@ -839,7 +857,7 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="e.g., Annual"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           />
                         </label>
                       </div>
@@ -893,8 +911,8 @@ export function Tab1MyProfileEditor({
                   {/* Track-Specific Fields: GENERAL (typed domain KPIs, any unit) */}
                   {effectiveTrack === "GENERAL" && (
                     <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <span className="min-w-0 text-xs font-semibold text-slate-800">
                           Domain KPIs (your own verified measures — any unit)
                         </span>
                         <button
@@ -913,7 +931,7 @@ export function Tab1MyProfileEditor({
                               },
                             }))
                           }
-                          className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
+                          className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
                         >
                           + Add KPI
                         </button>
@@ -940,7 +958,7 @@ export function Tab1MyProfileEditor({
                         return (
                           <div
                             key={kIdx}
-                            className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]"
+                            className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
                           >
                             <input
                               type="text"
@@ -948,7 +966,7 @@ export function Tab1MyProfileEditor({
                               value={kpi.label}
                               onChange={(e) => patch({ label: e.target.value })}
                               placeholder="What you measured"
-                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                              className="col-span-2 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:col-span-4"
                             />
                             <input
                               type="number"
@@ -956,7 +974,7 @@ export function Tab1MyProfileEditor({
                               value={kpi.value ?? ""}
                               onChange={(e) => patch({ value: parseOptionalNumber(e.target.value) })}
                               placeholder="Value"
-                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                              className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                             />
                             <input
                               type="text"
@@ -965,7 +983,7 @@ export function Tab1MyProfileEditor({
                               value={kpi.unit}
                               onChange={(e) => patch({ unit: e.target.value })}
                               placeholder="Unit (days, %, …)"
-                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                              className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                             />
                             <input
                               type="text"
@@ -973,7 +991,7 @@ export function Tab1MyProfileEditor({
                               value={kpi.period}
                               onChange={(e) => patch({ period: e.target.value })}
                               placeholder="Period (optional)"
-                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                              className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                             />
                             <button
                               type="button"
@@ -989,7 +1007,7 @@ export function Tab1MyProfileEditor({
                                   },
                                 }))
                               }
-                              className="rounded border border-slate-300 px-2 text-xs text-slate-600 hover:bg-slate-100"
+                              className="shrink-0 whitespace-nowrap rounded border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
                             >
                               ×
                             </button>
@@ -1008,14 +1026,14 @@ export function Tab1MyProfileEditor({
                   {effectiveTrack === "ACCOUNT_EXECUTIVE" && (
                     <div className="mt-4 space-y-4 border-t border-slate-200 pt-3">
                       <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <span className="min-w-0 text-xs font-semibold text-slate-800">
                             Multi-Year Quota Attainment Ledger
                           </span>
                           <button
                             type="button"
                             onClick={() => handleAddAeFiscalYear(exp.id)}
-                            className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
+                            className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
                           >
                             + Add Fiscal Year
                           </button>
@@ -1033,7 +1051,7 @@ export function Tab1MyProfileEditor({
                               (yr, yrIdx) => (
                                 <div
                                   key={yrIdx}
-                                  className="grid grid-cols-1 gap-2 rounded border border-slate-200 bg-white p-2.5 sm:grid-cols-9"
+                                  className="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-white p-2.5 sm:grid-cols-4"
                                 >
                                   <input
                                     type="text"
@@ -1061,7 +1079,7 @@ export function Tab1MyProfileEditor({
                                       })
                                     }
                                     placeholder="Fiscal Yr (FY25)"
-                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                    className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-xs"
                                   />
                                   <input
                                     type="number"
@@ -1093,7 +1111,7 @@ export function Tab1MyProfileEditor({
                                       })
                                     }
                                     placeholder="Attainment %"
-                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                    className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-xs"
                                   />
                                   <input
                                     type="number"
@@ -1125,7 +1143,7 @@ export function Tab1MyProfileEditor({
                                       })
                                     }
                                     placeholder="Closed ($)"
-                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                    className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-xs"
                                   />
                                   <input
                                     type="number"
@@ -1157,7 +1175,7 @@ export function Tab1MyProfileEditor({
                                       })
                                     }
                                     placeholder="Quota ($)"
-                                    className="rounded border border-slate-300 px-2 py-1 text-xs sm:col-span-2"
+                                    className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-xs"
                                   />
                                   <button
                                     type="button"
@@ -1176,7 +1194,7 @@ export function Tab1MyProfileEditor({
                                         },
                                       }))
                                     }
-                                    className="rounded border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 sm:col-span-1"
+                                    className="col-span-2 shrink-0 justify-self-end whitespace-nowrap rounded border border-rose-200 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-50 sm:col-span-4"
                                   >
                                     Remove
                                   </button>
@@ -1187,8 +1205,8 @@ export function Tab1MyProfileEditor({
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                        <label className="block text-xs font-medium text-slate-700">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Masked ACV Band: Min $ (optional)
                           <input
                             type="number"
@@ -1215,10 +1233,10 @@ export function Tab1MyProfileEditor({
                               })
                             }
                             placeholder="auto from ACV"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                           />
                         </label>
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Masked ACV Band: Max $ (optional)
                           <input
                             type="number"
@@ -1245,13 +1263,13 @@ export function Tab1MyProfileEditor({
                               })
                             }
                             placeholder="auto from ACV"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                           />
                         </label>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                        <label className="block text-xs font-medium text-slate-700">
+                      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Avg ACV ($ USD)
                           <input
                             type="number"
@@ -1271,11 +1289,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Verified ACV $"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Sales Cycle Length
                           <input
                             type="text"
@@ -1293,11 +1311,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="e.g., 45–90 days"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Win Rate (%)
                           <input
                             type="number"
@@ -1318,11 +1336,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Verified %"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Stack Rank / Club
                           <input
                             type="text"
@@ -1340,12 +1358,12 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="President's Club / Rank"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                           />
                         </label>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                         <div>
                           <span className="block text-xs font-medium text-slate-700">
                             Sales Methodologies
@@ -1433,8 +1451,8 @@ export function Tab1MyProfileEditor({
                   {/* Track-Specific Fields: CUSTOMER_SUCCESS */}
                   {effectiveTrack === "CUSTOMER_SUCCESS" && (
                     <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                        <label className="block text-xs font-medium text-slate-700">
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Book Size ARR ($)
                           <input
                             type="number"
@@ -1456,11 +1474,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Verified $"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Accounts
                           <input
                             type="number"
@@ -1482,11 +1500,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Count"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           NRR (%)
                           <input
                             type="number"
@@ -1506,11 +1524,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Verified %"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           GRR (%)
                           <input
                             id={`grr-pct-input-${exp.id}`}
@@ -1541,7 +1559,7 @@ export function Tab1MyProfileEditor({
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Logo Churn (%)
                           <input
                             type="number"
@@ -1564,11 +1582,11 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Verified %"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
                           />
                         </label>
 
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block min-w-0 text-xs font-medium text-slate-700">
                           Expansion ARR ($)
                           <input
                             type="number"
@@ -1590,12 +1608,12 @@ export function Tab1MyProfileEditor({
                               }))
                             }
                             placeholder="Verified $"
-                            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
                           />
                         </label>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                         <div>
                           <span className="block text-xs font-medium text-slate-700">
                             Scalable Systems Built
@@ -1685,8 +1703,8 @@ export function Tab1MyProfileEditor({
 
                   {/* Live ATS Plain-Text Preview of the Rendered Scope Header */}
                   <div className="mt-3 rounded border border-slate-200 bg-white px-3 py-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Live ATS Scope Header Preview (Prints Above Bullets):
+                    <span className="text-xs font-semibold text-slate-500">
+                      Live ATS Scope Header Preview (prints above bullets):
                     </span>
                     {previewHeaderLines.length > 0 ? (
                       <div className="mt-1 space-y-0.5 font-serif text-xs italic text-slate-800">
@@ -1740,10 +1758,10 @@ export function Tab1MyProfileEditor({
 
                 {/* 3. Resume Bullets (Strictly XYZ | CAR — STAR Banned) */}
                 <div className="mt-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                        Resume Bullets (3–5 Front-Loaded Outcomes · Max {MAX_BULLET_WORDS} Words)
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 basis-64">
+                      <h4 className="text-sm font-bold text-slate-800">
+                        Resume Bullets (3–5 front-loaded outcomes · max {MAX_BULLET_WORDS} words)
                       </h4>
                       <p className="text-[11px] text-slate-500">
                         Strictly locked to{" "}
@@ -1770,7 +1788,7 @@ export function Tab1MyProfileEditor({
                           ],
                         }))
                       }
-                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                     >
                       + Add XYZ / CAR Bullet
                     </button>
@@ -1788,14 +1806,14 @@ export function Tab1MyProfileEditor({
                         className="rounded-lg border border-slate-200 bg-white p-3.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-slate-700">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="shrink-0 text-xs font-bold text-slate-700">
                               Bullet #{bIdx + 1}
                             </span>
                             <div
                               role="group"
                               aria-label="Resume Bullet Framework"
-                              className="inline-flex rounded-md border border-slate-300 p-0.5"
+                              className="flex min-w-0 flex-wrap gap-1 rounded-md border border-slate-300 p-0.5"
                             >
                               {RESUME_BULLET_FRAMEWORKS.map((fw) => (
                                 <button
@@ -1815,7 +1833,7 @@ export function Tab1MyProfileEditor({
                                       ),
                                     }))
                                   }
-                                  className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                                  className={`min-w-0 rounded px-2 py-1 text-left text-[11px] font-semibold leading-snug ${
                                     bullet.framework === fw
                                       ? "bg-slate-900 text-white"
                                       : "text-slate-600 hover:bg-slate-100"
@@ -1830,7 +1848,7 @@ export function Tab1MyProfileEditor({
                           </div>
 
                           <span
-                            className={`text-[11px] font-medium ${
+                            className={`shrink-0 whitespace-nowrap text-[11px] font-medium ${
                               wordCount > MAX_BULLET_WORDS
                                 ? "font-bold text-amber-700"
                                 : "text-slate-500"
@@ -1840,11 +1858,11 @@ export function Tab1MyProfileEditor({
                           </span>
                         </div>
 
-                        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          <label className="block text-[11px] font-medium text-slate-600">
+                        <div className="mt-2.5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                          <label className="block min-w-0 text-[11px] font-medium text-slate-600">
                             Raw Draft / Brain Dump (Not Exported)
                             <textarea
-                              rows={2}
+                              rows={3}
                               value={bullet.rawText}
                               onChange={(e) =>
                                 updateExperience(exp.id, (curr) => ({
@@ -1857,15 +1875,15 @@ export function Tab1MyProfileEditor({
                                 }))
                               }
                               placeholder="Jot down what you did and your real outcome..."
-                              className="mt-1 w-full rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-800"
+                              className="mt-1 min-h-[88px] w-full min-w-0 rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-800"
                             />
                           </label>
 
-                          <label className="block text-[11px] font-medium text-slate-700">
+                          <label className="block min-w-0 text-[11px] font-medium text-slate-700">
                             Final ATS Resume Bullet ({bullet.framework})
                             <textarea
                               id={`bullet-final-${exp.id}-${bIdx}`}
-                              rows={2}
+                              rows={3}
                               value={bullet.finalBullet}
                               onChange={(e) =>
                                 updateExperience(exp.id, (curr) => ({
@@ -1882,7 +1900,7 @@ export function Tab1MyProfileEditor({
                                   ? "Front-load outcome X, quantified by Y, achieved by executing Z..."
                                   : "Front-load playbook outcome resolving challenge C via action A..."
                               }
-                              className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-xs text-slate-900"
+                              className="mt-1 min-h-[88px] w-full min-w-0 rounded border border-slate-300 bg-white p-2 text-xs text-slate-900"
                             />
                           </label>
                         </div>
@@ -1938,7 +1956,7 @@ export function Tab1MyProfileEditor({
                             </span>
                           ))}
 
-                          <div className="inline-flex items-center gap-1">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <input
                               type="text"
                               value={metricInput}
@@ -1949,7 +1967,7 @@ export function Tab1MyProfileEditor({
                                 }))
                               }
                               placeholder="Add verified metric..."
-                              className="rounded border border-slate-300 px-2 py-0.5 text-[11px]"
+                              className="w-48 min-w-0 max-w-full rounded border border-slate-300 px-2 py-1 text-[11px]"
                             />
                             <button
                               type="button"
@@ -1975,7 +1993,7 @@ export function Tab1MyProfileEditor({
                                   [metricKey]: "",
                                 }));
                               }}
-                              className="rounded bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-300"
+                              className="shrink-0 whitespace-nowrap rounded bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-300"
                             >
                               + Lock Metric
                             </button>
@@ -1996,24 +2014,24 @@ export function Tab1MyProfileEditor({
                         [exp.id]: !prev[exp.id],
                       }))
                     }
-                    className="flex w-full items-center justify-between text-left"
+                    className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
                   >
-                    <div>
-                      <span className="rounded bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-900">
-                        Step 9 Behavioral Interview Vault (Optional)
+                    <div className="min-w-0 flex-1 basis-64">
+                      <span className="rounded bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
+                        Step 9 behavioral interview vault (optional)
                       </span>
                       <p className="mt-1 text-xs font-semibold text-slate-800">
-                        Private STAR Story Notes — Strictly Excluded from ATS
-                        Resumes & LinkedIn Sync
+                        Private STAR Story Notes — Strictly excluded from ATS
+                        resumes &amp; LinkedIn sync
                       </p>
                     </div>
-                    <span className="text-xs font-semibold text-indigo-800">
+                    <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-indigo-800">
                       {isStarOpen ? "Hide Vault ▲" : "Open Vault ▼"}
                     </span>
                   </button>
 
                   {isStarOpen && (
-                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-indigo-100 pt-3 sm:grid-cols-2">
+                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-indigo-100 pt-3 lg:grid-cols-2">
                       {(
                         [
                           ["situation", "Situation (Deal/Account Context)"],
@@ -2057,16 +2075,6 @@ export function Tab1MyProfileEditor({
               </article>
             );
           })}
-        </div>
-
-        {/* Sticky Right Column: Live Commercial Guardrail Scanner */}
-        <div className="lg:sticky lg:top-6 lg:col-span-4">
-          <CommercialGuardrailPanel
-            scanResult={scanResult}
-            onAddAeFiscalYear={handleAddAeFiscalYear}
-            onFocusField={handleFocusField}
-            onInsertBulletScaffold={handleInsertBulletScaffold}
-          />
         </div>
       </div>
     </div>

@@ -14,9 +14,9 @@ import type { ResumeBullet } from "../../lib/schema/resumeSchema";
 export const field =
   "mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-normal text-slate-900";
 export const button =
-  "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50";
+  "shrink-0 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50";
 export const primary =
-  "rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
+  "shrink-0 whitespace-nowrap rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
 export const emptyTarget = (): TargetJobInput => ({
   description: "",
   mission: "",
@@ -54,7 +54,7 @@ export function TargetInputs({
       terms: target.terms.map((t, n) => (n === i ? { ...t, ...patch } : t)),
     });
   return (
-    <fieldset className="space-y-3 text-xs font-medium text-slate-700">
+    <fieldset className="min-w-0 space-y-3 text-xs font-medium text-slate-700">
       <legend className="text-sm font-bold text-slate-900">
         1. Target job &amp; company intelligence
       </legend>
@@ -69,7 +69,7 @@ export function TargetInputs({
           placeholder="Paste the job description here (or supply a public job posting URL below)."
         />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
           Job posting URL{" "}
           <span className="font-normal">(optional; detects ATS &amp; fetches safely)</span>
@@ -135,7 +135,7 @@ export function TargetInputs({
           onChange={(e) => save({ mission: e.target.value })}
         />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label>
           Company values <span className="font-normal">(one per line)</span>
           <textarea
@@ -166,7 +166,7 @@ export function TargetInputs({
         {target.terms.map((t, i) => (
           <div
             key={i}
-            className="mt-2 grid grid-cols-[2fr_1fr] items-end gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]"
+            className="mt-2 grid grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <label>
               Term
