@@ -19,7 +19,9 @@ import type { ResumeData, RoleTrack, WorkExperienceEntry } from "../schema/resum
 import { buildScopeHeader, acvBandLabel, formatUsdBand, findRawDollarFigures } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { isCurrentRole, isRoleMasked } from "../resume/mask.ts";
-import { attainmentPeriods, quotaPeriodText } from "../resume/quotaPeriods.ts";
+import { attainmentPeriods, attainmentRows, quotaPeriodText } from "../resume/quotaPeriods.ts";
+import { aeAttainmentRows, aeEffectivePct, aePeriodText, isSubYearAeRow } from "../resume/aePeriods.ts";
+import { sdmOf } from "../schema/resumeSchema.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
@@ -361,6 +363,18 @@ export function experienceCopyText(e: Pick<LinkedInExperienceEntry, "opening" | 
 // Headline, About, Pinned skills
 // ---------------------------------------------------------------------------------------------
 
+/** "96%–118%" (or "118%" when every period is equal). */
+function pctRange(pcts: number[]): string {
+  const lo = Math.min(...pcts);
+  const hi = Math.max(...pcts);
+  return lo === hi ? `${hi}%` : `${lo}%\u2013${hi}%`;
+}
+
+/** "Q1 2026–Q3 2026" (or the single text when oldest and newest match). */
+function spanOf(oldest: string, newest: string): string {
+  return oldest === newest ? oldest : `${oldest}\u2013${newest}`;
+}
+
 /** Buyer-safe credibility anchor: always rendered in masked form (no raw $), never a single cherry-picked AE year. */
 function credibilityAnchor(ctx: Ctx, e: WorkExperienceEntry): string {
   const track = roleTrackFor(ctx.resume, e);
@@ -380,6 +394,24 @@ function credibilityAnchor(ctx: Ctx, e: WorkExperienceEntry): string {
       const oldest = quotaPeriodText(periods[periods.length - 1]);
       const newest = quotaPeriodText(periods[0]);
       return `Quota attainment ${range} across ${periods.length} periods (${oldest === newest ? oldest : `${oldest}\u2013${newest}`})`;
+    }
+  }
+  // AE with several logged periods that include a quarter/half: the headline states the whole range
+  // (lowest to highest attainment, sub-100% periods included) and the span covered, never one quarter.
+  // Full-year-only AE drafts keep their exact legacy anchor below.
+  if (track === "ACCOUNT_EXECUTIVE") {
+    const rows = aeAttainmentRows(h.ae.multiYearAttainment);
+    if (rows.length > 1 && rows.some((r) => isSubYearAeRow(r))) {
+      const pcts = rows.map((r) => aeEffectivePct(r) as number);
+      return `Quota attainment ${pctRange(pcts)} across ${rows.length} periods (${spanOf(aePeriodText(rows[rows.length - 1]), aePeriodText(rows[0]))})`;
+    }
+  }
+  // Sales Development Manager with several logged team attainment periods: same honest range.
+  if (track === "SALES_DEVELOPMENT_MANAGER") {
+    const periods = attainmentRows(sdmOf(h).quotaPeriods);
+    if (periods.length > 1) {
+      const pcts = periods.map((p) => p.attainmentPct as number);
+      return `Team quota attainment ${pctRange(pcts)} across ${periods.length} periods (${spanOf(quotaPeriodText(periods[periods.length - 1]), quotaPeriodText(periods[0]))})`;
     }
   }
   const built = buildScopeHeader(h, track, { mask: true });

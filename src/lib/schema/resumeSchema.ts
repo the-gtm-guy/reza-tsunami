@@ -288,11 +288,28 @@ export const SdrScopeFieldsSchema = z.object({
 });
 export type SdrScopeFields = z.infer<typeof SdrScopeFieldsSchema>;
 
-export const AeFiscalYearAttainmentSchema = z.object({
+/**
+ * Reporting period of one AE attainment row. Omitted (undefined) and "FY" both mean a full
+ * fiscal/calendar year, exactly as every pre-quarter draft was read. A candidate with under a year
+ * in the role can log Q1–Q4 (or H1/H2) plus the year instead.
+ */
+export const AE_PERIOD_LABELS = ["FY", "Q1", "Q2", "Q3", "Q4", "H1", "H2"] as const;
+export const AePeriodLabelSchema = z.enum(AE_PERIOD_LABELS);
+export type AePeriodLabel = z.infer<typeof AePeriodLabelSchema>;
+
+export const AeFiscalYearAttainmentSchema = z
+  .object({
   fiscalYear: z
     .string()
     .trim()
     .min(1, "Enter fiscal/calendar year label (e.g., FY25 or 2025)"),
+  /**
+   * OPTIONAL with NO default: legacy single-year and multi-year rows parse to exactly the same
+   * object. A Q1–Q4 / H1 / H2 row is bound to its year, so it needs a year in `fiscalYear`.
+   */
+  periodLabel: z
+    .preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), AePeriodLabelSchema)
+    .optional(),
   attainmentPct: z
     .number()
     .min(0, "Attainment % cannot be negative")
@@ -309,7 +326,11 @@ export const AeFiscalYearAttainmentSchema = z.object({
     .min(0, "Quota amount cannot be negative")
     .nullable()
     .default(null),
-});
+  })
+  .refine((row) => !row.periodLabel || row.periodLabel === "FY" || /\d{2}/.test(row.fiscalYear), {
+    path: ["fiscalYear"],
+    message: "A quarter or half needs its year (e.g., 2026 or FY26) so the figure stays bound to one period",
+  });
 export type AeFiscalYearAttainment = z.infer<
   typeof AeFiscalYearAttainmentSchema
 >;
@@ -422,6 +443,13 @@ export const SdmScopeFieldsSchema = z.object({
   sqoConversionRate: optionalPct(100, "SQO conversion %"),
   programsAndCoaching: z.array(SdmProgramSchema).default([]),
   tools: z.array(SdmToolSchema).default([]),
+  /**
+   * Quarter-by-quarter (or H1/H2, FY, month) team attainment: the same atomic year + period label +
+   * attainment % + pipeline $ row as an SDR/BDR quota period (here `pipelineSourced` is TEAM
+   * pipeline). OPTIONAL with NO default, so legacy SDM drafts parse to exactly the same object and
+   * the single overall `teamQuotaAttainmentPct` keeps working alongside it.
+   */
+  quotaPeriods: z.array(QuotaPeriodSchema).max(48, "Keep team attainment history to 48 periods or fewer").optional(),
 });
 export type SdmScopeFields = z.infer<typeof SdmScopeFieldsSchema>;
 

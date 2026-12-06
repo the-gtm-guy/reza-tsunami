@@ -30,6 +30,22 @@ export const MISSED_QUARTER: QuestionSpec = {
   why: "Your scorecard keeps a below-100% quota period — SDR/BDR interviewers probe it. Own it and show the recovery.",
 };
 
+/** AE variant: the newest below-100% row is a quarter or half (a candidate with under a year in the role). */
+export const MISSED_AE_QUARTER: QuestionSpec = {
+  kind: "missed_target_recovery",
+  signal: null,
+  text: "Tell me about a quarter when you missed your number. What did you change, and what happened next?",
+  why: "Your scorecard keeps a below-100% quarter — AE interviewers probe it, even in a short tenure. Own it and show the recovery.",
+};
+
+/** Sales Development Manager variant: a logged team attainment period below 100%. */
+export const MISSED_TEAM_QUARTER: QuestionSpec = {
+  kind: "missed_target_recovery",
+  signal: null,
+  text: "Tell me about a quarter when your team missed its number. What did you change, and what happened next?",
+  why: "Your scorecard keeps a below-100% team attainment period — sales development leaders are asked how they recover a quarter. Own it and show the recovery.",
+};
+
 // 2026.2 tracks -------------------------------------------------------------------------------
 const NEW_TRACK_BANK = {
   SALES_DEVELOPMENT_MANAGER: [

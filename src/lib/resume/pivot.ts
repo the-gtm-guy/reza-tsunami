@@ -9,6 +9,7 @@
  */
 import type { ResumeData, RoleTrack, WorkExperienceEntry } from "../schema/resumeSchema.ts";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
+import { isCompleteQuotaPeriod } from "./quotaPeriods.ts";
 import { findStarNarrative, findUnresolvedPlaceholders } from "./bulletChecks.ts";
 import { isCurrentRole } from "./mask.ts";
 import { ROLE_TRACK_META, effectiveTrackOf, scorecardTagsFor, trackLabel } from "./roleTracks.ts";
@@ -292,7 +293,14 @@ function factEntered(e: WorkExperienceEntry, track: RoleTrack, fact: ScorecardFa
     const v = o[key];
     return typeof v === "number" ? Number.isFinite(v) : typeof v === "string" ? v.trim().length > 0 : false;
   };
-  if (group === "sdm" && track === "SALES_DEVELOPMENT_MANAGER") return pick(sdmOf(h) as unknown as Record<string, unknown>);
+  if (group === "sdm" && track === "SALES_DEVELOPMENT_MANAGER") {
+    const sdm = sdmOf(h);
+    // Logged team attainment periods are team-quota / team-pipeline facts too.
+    const rows = (sdm.quotaPeriods ?? []).filter(isCompleteQuotaPeriod);
+    if (key === "teamQuotaAttainmentPct" && rows.some((p) => p.attainmentPct !== null)) return true;
+    if (key === "teamPipelineSourced" && rows.some((p) => p.pipelineSourced !== null)) return true;
+    return pick(sdm as unknown as Record<string, unknown>);
+  }
   if (group === "enablement" && track === "SALES_ENABLEMENT") return pick(enablementOf(h) as unknown as Record<string, unknown>);
   if (group === "revops" && track === "REVOPS") return pick(revopsOf(h) as unknown as Record<string, unknown>);
   if (group === "salesOps" && track === "SALES_OPS_MANAGEMENT") return pick(salesOpsOf(h) as unknown as Record<string, unknown>);

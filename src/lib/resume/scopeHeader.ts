@@ -16,7 +16,8 @@
 import type { GeneralKpi, RoleTrack, ScopeHeader } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { findMaskLeakFigures, stripMoneyClauses } from "./moneyFigures.ts";
-import { cadenceWord, quotaPeriodText, quotaPeriodsOf } from "./quotaPeriods.ts";
+import { cadenceWord, findDuplicateQuotaPeriods, hasQuotaValue, isCompleteQuotaPeriod, quotaPeriodText, quotaPeriodsOf, sortQuotaPeriods } from "./quotaPeriods.ts";
+import { aePeriodText, findDuplicateAePeriods, fiscalYearNumber, hasAePeriodYear, sortAeRows } from "./aePeriods.ts";
 
 export const MIDDOT = " · ";
 export const SEGMENT_SEPARATOR = " | ";
@@ -227,12 +228,7 @@ function freeText(scope: ScopeHeader, ctx: Ctx) {
 }
 
 /** Last 2- or 4-digit year in a label ("FY25" -> 2025, "2024" -> 2024), else null. */
-function yearOf(label: string): number | null {
-  const m = [...label.matchAll(/(\d{4}|\d{2})(?!\d)/g)].pop();
-  if (!m) return null;
-  const n = Number(m[1]);
-  return m[1].length === 2 ? 2000 + n : n;
-}
+const yearOf = fiscalYearNumber;
 
 function buildAe(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const { ae } = scope;
@@ -268,19 +264,35 @@ function buildAe(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const scopeValue = leadWithParens(segment, facts);
   if (scopeValue) segments.push({ label: "Scope", value: scopeValue });
 
-  // --- Attainment: newest year first when every label has a parseable year
+  // --- Attainment: newest first (year, then FY > H2 > Q4 > Q3 > H1 > Q2 > Q1) when every label has a
+  // parseable year. A row without a quarter/half is a full year, read exactly as before.
   let years = ae.multiYearAttainment.filter((y) => y.fiscalYear.trim());
   const parsed = years.map((y) => yearOf(y.fiscalYear));
-  if (years.length > 1 && parsed.every((p) => p !== null)) {
-    years = years
-      .map((y, i) => ({ y, yr: parsed[i] as number, i }))
-      .sort((a, b) => b.yr - a.yr || a.i - b.i)
-      .map((x) => x.y);
+  if (years.length > 1 && parsed.every((p) => p !== null)) years = sortAeRows(years);
+
+  // A quarter/half without a year has no period to be bound to: left out and flagged, never guessed.
+  const yearless = years.filter((y) => !hasAePeriodYear(y));
+  if (yearless.length) {
+    warn(
+      ctx,
+      "QUOTA_PERIOD_INCOMPLETE",
+      "warn",
+      `${yearless.length} quarterly attainment row${yearless.length === 1 ? " has" : "s have"} no year and ${yearless.length === 1 ? "is" : "are"} left out of the header. Add the year (e.g., 2026) next to the quarter, or remove the row.`
+    );
+    years = years.filter((y) => hasAePeriodYear(y));
+  }
+  for (const d of findDuplicateAePeriods(years)) {
+    warn(
+      ctx,
+      "QUOTA_PERIOD_DUPLICATE",
+      "warn",
+      `${d.text} is listed ${d.count} times on this role. Keep one row per year/quarter so a recruiter reads one figure for it.`
+    );
   }
 
   const parts: string[] = [];
   for (const y of years) {
-    const label = y.fiscalYear.trim();
+    const label = aePeriodText(y);
     let pct = y.attainmentPct;
     if (
       y.closedAmount !== null &&
@@ -586,6 +598,59 @@ function segmentsOf(scopeValue: string, label: ScopeSegmentLabel, parts: string[
 }
 
 /**
+ * Quarter-by-quarter team attainment for a Sales Development Manager, newest first, each row one
+ * atomic unit (year + period + attainment % + team pipeline $):
+ *   Q3 2026: 118% · Q2 2026: 105% · Q1 2026: 96% (Team quota)
+ * It sits next to (never replaces) the single overall team attainment %. Masked: every per-period
+ * pipeline $ is omitted; years, labels and percentages (sub-100% included) stay. A half-typed row
+ * (no valid year or label) is left out and flagged; a repeated (year, period) is flagged.
+ */
+function sdmPeriodList(sdm: ReturnType<typeof sdmOf>, ctx: Ctx): string {
+  const all = sdm.quotaPeriods ?? [];
+  if (!all.length) return "";
+  const incomplete = all.filter((p) => !isCompleteQuotaPeriod(p) && hasQuotaValue(p));
+  if (incomplete.length) {
+    warn(
+      ctx,
+      "QUOTA_PERIOD_INCOMPLETE",
+      "warn",
+      `${incomplete.length} team attainment period row${incomplete.length === 1 ? " has" : "s have"} no valid year or period label and ${incomplete.length === 1 ? "is" : "are"} left out of the preview header; downloads ask you to fix ${incomplete.length === 1 ? "it" : "them"}. Add a 4-digit year (e.g., 2026) and pick a period, or remove the row.`
+    );
+  }
+  const complete = all.filter(isCompleteQuotaPeriod);
+  const items: string[] = [];
+  let hiddenPipeline = false;
+  for (const p of sortQuotaPeriods(complete)) {
+    const label = quotaPeriodText(p);
+    if (ctx.mask && containsDollarFigure(label)) {
+      hiddenDollar(ctx, "a team attainment period label (it contained a $ figure)");
+      continue;
+    }
+    if (p.attainmentPct !== null) {
+      let item = `${label}: ${p.attainmentPct}%`;
+      if (p.pipelineSourced !== null) {
+        if (ctx.mask) hiddenPipeline = true;
+        else item += ` (${formatUsdCompact(p.pipelineSourced)} team pipeline)`;
+      }
+      items.push(item);
+    } else if (p.pipelineSourced !== null) {
+      if (ctx.mask) hiddenPipeline = true;
+      else items.push(`${label}: ${formatUsdCompact(p.pipelineSourced)} Team Pipeline Sourced`);
+    }
+  }
+  if (hiddenPipeline) hiddenDollar(ctx, "per-period team pipeline sourced ($)");
+  for (const d of findDuplicateQuotaPeriods(complete)) {
+    warn(
+      ctx,
+      "QUOTA_PERIOD_DUPLICATE",
+      "warn",
+      `${d.text} is listed ${d.ids.length} times on this role. Keep one row per period so a recruiter reads one figure for it.`
+    );
+  }
+  return items.length ? `${items.join(MIDDOT)} (Team quota)` : "";
+}
+
+/**
  * SALES_DEVELOPMENT_MANAGER
  *   Scope: <segment> (<N> Reps Managed · <persona>) | Attainment: 112% Team Quota Attainment ·
  *   78% of Reps at Quota · $4.2M Team Pipeline Sourced · Avg Ramp: 45 days · 31% SQO Conversion
@@ -597,6 +662,7 @@ function buildSdm(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const { segment, persona, deal } = freeText(scope, ctx);
   const team = sdm.teamSize !== null ? `${sdm.teamSize} ${sdm.teamSize === 1 ? "Rep" : "Reps"} Managed` : "";
   const parts: string[] = [
+    sdmPeriodList(sdm, ctx),
     pctPart(sdm.teamQuotaAttainmentPct, "Team Quota Attainment"),
     pctPart(sdm.pctRepsAtQuota, "of Reps at Quota"),
   ];

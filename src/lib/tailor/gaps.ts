@@ -68,6 +68,11 @@ export function roleSignals(h: ScopeHeader, t: RoleTrack) {
       const s = sdmOf(h), tags = scorecardTagsFor(h, t);
       skills.push(...tags.tools, ...tags.methods);
       metric(s.teamQuotaAttainmentPct, "team quota attainment");
+      // Logged team attainment periods are team-quota proof too (and per-period pipeline proves sourcing).
+      for (const row of s.quotaPeriods ?? []) {
+        metric(row.attainmentPct, "team quota attainment");
+        metric(row.pipelineSourced, "team pipeline sourced");
+      }
       metric(s.pctRepsAtQuota, "reps at quota");
       metric(s.teamPipelineSourced, "team pipeline sourced");
       metric(s.sqoConversionRate, "SQO conversion");

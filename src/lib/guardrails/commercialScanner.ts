@@ -8,7 +8,8 @@ import type {
 } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
-import { hasQuotaValue, quotaPeriodText, quotaPeriodsOf } from "../resume/quotaPeriods.ts";
+import { findDuplicateQuotaPeriods, hasQuotaValue, isCompleteQuotaPeriod, quotaPeriodText, quotaPeriodsOf } from "../resume/quotaPeriods.ts";
+import { aePeriodText, fiscalYearNumber, findDuplicateAePeriods, isSubYearAeRow } from "../resume/aePeriods.ts";
 
 // ---------------------------------------------------------------------------
 // 1. Guardrail Finding Schema & Types
@@ -21,6 +22,7 @@ export const GuardrailRuleCodeSchema = z.enum([
   "UNANCHORED_ACTIVITY_CLAIM",
   "GENERIC_FLUFF_PHRASE",
   "AE_SINGLE_PEAK_YEAR_ON_MULTI_YEAR_ROLE",
+  "AE_DUPLICATE_ATTAINMENT_PERIOD",
   "CS_NRR_WITHOUT_GRR",
   "SDR_MISSING_OUTCOME_SCORECARD",
   "SDR_SINGLE_QUOTA_PERIOD_ON_MULTI_YEAR_ROLE",
@@ -30,6 +32,7 @@ export const GuardrailRuleCodeSchema = z.enum([
   // 2026.2 tracks — each role is audited against ITS OWN scorecard (roleTrackOverride ?? roleTrack)
   "SDM_VAGUE_TEAM_CLAIM",
   "SDM_MISSING_TEAM_SCORECARD",
+  "SDM_DUPLICATE_QUOTA_PERIOD",
   "ENABLEMENT_VAGUE_PROGRAM_CLAIM",
   "ENABLEMENT_MISSING_IMPACT_SCORECARD",
   "REVOPS_VAGUE_SYSTEMS_CLAIM",
@@ -256,7 +259,8 @@ function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): Gua
     const context = s.teamSize !== null || s.programsAndCoaching.length > 0 || scorecardTagsFor(h, track).tools.length > 0;
     const outcome =
       s.teamQuotaAttainmentPct !== null || s.pctRepsAtQuota !== null || s.teamPipelineSourced !== null ||
-      s.avgRampTime.trim() !== "" || s.sqoConversionRate !== null;
+      s.avgRampTime.trim() !== "" || s.sqoConversionRate !== null ||
+      (s.quotaPeriods ?? []).some((p) => isCompleteQuotaPeriod(p) && hasQuotaValue(p));
     if (context && !outcome) {
       return tip(
         "SDM_MISSING_TEAM_SCORECARD",
@@ -331,17 +335,50 @@ export function scanWorkExperienceFastPass(
         row.closedAmount !== null
     );
 
-    if (spansMultipleYears && populatedYears.length === 1) {
+    // Logged quarters are honest attainment proof. `spansMultipleYears` needs 15+ months (or 18+), so a
+    // role under 12 months with quarterly rows is never penalised for lacking 2+ full fiscal years, and
+    // several quarters spread across years never trip the single-year tip. A multi-year role that lists
+    // ONE isolated row (a lone quarter or a lone year), or quarters from one year only, still gets the
+    // gentle tip.
+    const subYear = populatedYears.filter((row) => isSubYearAeRow(row));
+    const distinctYears = new Set(populatedYears.map((row) => fiscalYearNumber(row.fiscalYear) ?? row.fiscalYear.trim().toLowerCase()));
+    const isolatedRow = populatedYears.length === 1;
+    const oneYearOfQuarters = subYear.length > 1 && distinctYears.size === 1;
+
+    if (spansMultipleYears && (isolatedRow || oneYearOfQuarters)) {
+      const lone = populatedYears[0];
+      const loneIsQuarter = isolatedRow && isSubYearAeRow(lone);
       findings.push({
         id: `${entry.id}-ae-single-year-tip`,
         experienceId: entry.id,
         fieldTarget: "scopeHeader.ae.multiYearAttainment",
         ruleCode: "AE_SINGLE_PEAK_YEAR_ON_MULTI_YEAR_ROLE",
         severity: "CREDIBILITY_TIP",
-        title: `Single Quota Year Listed for ${months}-Month AE Tenure`,
-        message:
-          "Credibility Tip: Showing multi-year attainment—including a 90% year—builds more trust than cherry-picking a single peak year.",
-        matchedSnippet: populatedYears[0]?.fiscalYear || "1 fiscal year entered",
+        title: loneIsQuarter
+          ? `Single Quarter Listed for ${months}-Month AE Tenure`
+          : oneYearOfQuarters
+            ? `Quarters From One Year Only for ${months}-Month AE Tenure`
+            : `Single Quota Year Listed for ${months}-Month AE Tenure`,
+        message: loneIsQuarter
+          ? "Credibility Tip: One isolated quarter on a multi-year role reads as a cherry-pick. Add the other quarters and years you carried a number—including any quarter below 100%."
+          : oneYearOfQuarters
+            ? "Credibility Tip: Every logged quarter is from one year. Add the other years you carried a number—including a 90% year—so attainment reads as sustained."
+            : "Credibility Tip: Showing multi-year attainment—including a 90% year—builds more trust than cherry-picking a single peak year.",
+        matchedSnippet: aePeriodText(lone) || "1 fiscal year entered",
+        source: "FAST_PASS",
+      });
+    }
+
+    for (const d of findDuplicateAePeriods(populatedYears.filter((row) => row.fiscalYear.trim()))) {
+      findings.push({
+        id: `${entry.id}-ae-duplicate-attainment-period-${d.key}`,
+        experienceId: entry.id,
+        fieldTarget: "scopeHeader.ae.multiYearAttainment",
+        ruleCode: "AE_DUPLICATE_ATTAINMENT_PERIOD",
+        severity: "WARNING",
+        title: `Duplicate Attainment Period: ${d.text}`,
+        message: `${d.text} is listed ${d.count} times on this role. Keep one row per (year, period) — duplicates are never verified as tailoring evidence.`,
+        matchedSnippet: d.text,
         source: "FAST_PASS",
       });
     }
@@ -442,6 +479,24 @@ export function scanWorkExperienceFastPass(
   // Rule C2 (2026.2 tracks): role-level context entered without any outcome on THIS role's scorecard
   const missing = missingImpactFinding(entry, effectiveTrack);
   if (missing) findings.push(missing);
+
+  // Rule C3: Sales Development Manager team attainment periods are valid attainment proof; a repeated
+  // (year, period) is flagged because a duplicate is never verified as tailoring evidence.
+  if (effectiveTrack === "SALES_DEVELOPMENT_MANAGER") {
+    for (const d of findDuplicateQuotaPeriods(sdmOf(entry.scopeHeader).quotaPeriods?.filter(isCompleteQuotaPeriod) ?? [])) {
+      findings.push({
+        id: `${entry.id}-sdm-duplicate-quota-period-${d.key}`,
+        experienceId: entry.id,
+        fieldTarget: "scopeHeader.sdm.quotaPeriods",
+        ruleCode: "SDM_DUPLICATE_QUOTA_PERIOD",
+        severity: "WARNING",
+        title: `Duplicate Team Attainment Period: ${d.text}`,
+        message: `${d.text} is listed ${d.ids.length} times on this role. Keep one row per (year, period) — duplicates are never verified as tailoring evidence.`,
+        matchedSnippet: d.text,
+        source: "FAST_PASS",
+      });
+    }
+  }
 
   // Rule D: Scan Scope Summary + Every Bullet for Unanchored Activity Claims, Fluff & STAR Leakage
   const trackAnchor = TRACK_PROOF_ANCHOR[effectiveTrack];

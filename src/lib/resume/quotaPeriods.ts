@@ -144,14 +144,26 @@ export function quotaPeriodsOf(sdr: SdrScopeFields): QuotaHistory {
   };
 }
 
+/**
+ * Row-level readers shared by SDR/BDR and Sales Development Manager period rows (the same atomic
+ * year + label + attainment + pipeline row), so every layer counts them one way.
+ */
+export function belowQuotaRows(rows: readonly QuotaPeriod[] | undefined): QuotaPeriod[] {
+  return sortQuotaPeriods((rows ?? []).filter(isCompleteQuotaPeriod)).filter((p) => p.attainmentPct !== null && p.attainmentPct < 100);
+}
+
+export function attainmentRows(rows: readonly QuotaPeriod[] | undefined): QuotaPeriod[] {
+  return sortQuotaPeriods((rows ?? []).filter(isCompleteQuotaPeriod)).filter((p) => p.attainmentPct !== null);
+}
+
 /** Logged periods below 100% attainment, most recent first. Never dropped, rounded or hidden. */
 export function belowQuotaPeriods(sdr: SdrScopeFields): QuotaPeriod[] {
-  return sortQuotaPeriods((sdr.quotaPeriods ?? []).filter(isCompleteQuotaPeriod)).filter((p) => p.attainmentPct !== null && p.attainmentPct < 100);
+  return belowQuotaRows(sdr.quotaPeriods);
 }
 
 /** Periods that carry an attainment %, most recent first. */
 export function attainmentPeriods(sdr: SdrScopeFields): QuotaPeriod[] {
-  return sortQuotaPeriods((sdr.quotaPeriods ?? []).filter(isCompleteQuotaPeriod)).filter((p) => p.attainmentPct !== null);
+  return attainmentRows(sdr.quotaPeriods);
 }
 
 /** A multi-year SDR/BDR role that lists exactly one isolated period (credibility tip trigger). */

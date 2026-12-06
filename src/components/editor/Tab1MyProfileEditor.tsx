@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import {
   AE_METHODOLOGIES,
+  AE_PERIOD_LABELS,
   CS_SCALABLE_SYSTEMS,
   GENERAL_KPI_UNIT_SUGGESTIONS,
   RESUME_BULLET_FRAMEWORKS,
@@ -29,6 +30,7 @@ import { ResumeImportCard } from "./ResumeImportCard";
 import { NewTrackScorecardFields, isNewTrack } from "./NewTrackScorecardFields";
 import { RoleToolPicker } from "./RoleToolPicker";
 import { SdrQuotaPeriods } from "./SdrQuotaPeriods";
+import { aePeriodKey, aePeriodText, findDuplicateAePeriods, hasAePeriodYear } from "../../lib/resume/aePeriods";
 import { addRoleToResume } from "../../lib/resume/newRole";
 import { TargetToolSelector } from "./TargetToolSelector";
 import type { TargetCompanyProfile } from "../../lib/target/schema";
@@ -1096,25 +1098,30 @@ export function Tab1MyProfileEditor({
                             onClick={() => handleAddAeFiscalYear(exp.id)}
                             className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
                           >
-                            + Add Fiscal Year
+                            + Add Year / Quarter
                           </button>
                         </div>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Under 1 year in this role? Log Q1–Q4 + Year instead of a full fiscal year.
+                        </p>
 
                         {exp.scopeHeader.ae.multiYearAttainment.length === 0 ? (
                           <p className="mt-2 rounded border border-dashed border-slate-300 bg-white p-2.5 text-xs text-slate-500">
-                            No quota years added yet. Click &ldquo;+ Add Fiscal
-                            Year&rdquo; to enter your verified annual or ramp
-                            attainment.
+                            No quota years added yet. Click &ldquo;+ Add Year /
+                            Quarter&rdquo; to enter your verified annual,
+                            quarterly or ramp attainment.
                           </p>
                         ) : (
                           <div className="mt-2 space-y-2">
                             {exp.scopeHeader.ae.multiYearAttainment.map(
                               (yr, yrIdx) => (
+                                <div key={yrIdx} className="min-w-0">
                                 <div
-                                  key={yrIdx}
-                                  className="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-white p-2.5 sm:grid-cols-4"
+                                  data-testid={`ae-attainment-row-${exp.id}-${yrIdx}`}
+                                  className="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-white p-2.5 sm:grid-cols-5"
                                 >
                                   <input
+                                    id={`ae-year-${exp.id}-${yrIdx}`}
                                     type="text"
                                     value={yr.fiscalYear}
                                     onChange={(e) =>
@@ -1139,9 +1146,46 @@ export function Tab1MyProfileEditor({
                                         };
                                       })
                                     }
-                                    placeholder="Fiscal Yr (FY25)"
+                                    placeholder="YYYY or FY25"
                                     className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-xs"
                                   />
+                                  <select
+                                    id={`ae-period-${exp.id}-${yrIdx}`}
+                                    aria-label="Reporting period"
+                                    value={yr.periodLabel && yr.periodLabel !== "FY" ? yr.periodLabel : ""}
+                                    onChange={(e) =>
+                                      updateExperience(exp.id, (curr) => {
+                                        const rows = [
+                                          ...curr.scopeHeader.ae
+                                            .multiYearAttainment,
+                                        ];
+                                        // Full Year stores no period at all, so a legacy row stays byte-identical.
+                                        const { periodLabel: _unused, ...rest } = rows[yrIdx];
+                                        void _unused;
+                                        rows[yrIdx] = e.target.value
+                                          ? ({ ...rest, periodLabel: e.target.value } as typeof rows[number])
+                                          : rest;
+                                        return {
+                                          ...curr,
+                                          scopeHeader: {
+                                            ...curr.scopeHeader,
+                                            ae: {
+                                              ...curr.scopeHeader.ae,
+                                              multiYearAttainment: rows,
+                                            },
+                                          },
+                                        };
+                                      })
+                                    }
+                                    className="w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                                  >
+                                    <option value="">Full Year (FY)</option>
+                                    {AE_PERIOD_LABELS.filter((p) => p !== "FY").map((p) => (
+                                      <option key={p} value={p}>
+                                        {p}
+                                      </option>
+                                    ))}
+                                  </select>
                                   <input
                                     type="number"
                                     min={0}
@@ -1255,10 +1299,29 @@ export function Tab1MyProfileEditor({
                                         },
                                       }))
                                     }
-                                    className="col-span-2 shrink-0 justify-self-end whitespace-nowrap rounded border border-rose-200 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-50 sm:col-span-4"
+                                    className="col-span-2 shrink-0 justify-self-end whitespace-nowrap rounded border border-rose-200 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-50 sm:col-span-5"
                                   >
                                     Remove
                                   </button>
+                                </div>
+                                {!hasAePeriodYear(yr) && (
+                                  <p
+                                    role="note"
+                                    data-testid={`ae-period-no-year-${exp.id}-${yrIdx}`}
+                                    className="mt-1 text-[11px] text-amber-900"
+                                  >
+                                    Add the year (for example 2026 or FY26) next to {yr.periodLabel}: this row stays out of the preview header, and downloads ask you to fix it, until it has one.
+                                  </p>
+                                )}
+                                {findDuplicateAePeriods(exp.scopeHeader.ae.multiYearAttainment).some((d) => d.key === aePeriodKey(yr)) && (
+                                  <p
+                                    role="note"
+                                    data-testid={`ae-period-duplicate-${exp.id}-${yrIdx}`}
+                                    className="mt-1 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] text-amber-950"
+                                  >
+                                    Duplicate period: {aePeriodText(yr)} is listed more than once on this role. Keep one row per year or quarter.
+                                  </p>
+                                )}
                                 </div>
                               )
                             )}

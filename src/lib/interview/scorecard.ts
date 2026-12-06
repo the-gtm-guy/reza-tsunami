@@ -8,7 +8,8 @@ import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchem
 import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
 import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
-import { belowQuotaPeriods, cadenceWord, quotaPeriodsOf, quotaPeriodText } from "../resume/quotaPeriods.ts";
+import { belowQuotaPeriods, belowQuotaRows, cadenceWord, isCompleteQuotaPeriod, periodOrder, quotaPeriodsOf, quotaPeriodText, sortQuotaPeriods } from "../resume/quotaPeriods.ts";
+import { aePeriodOf, aePeriodText } from "../resume/aePeriods.ts";
 import type { ScorecardRow } from "./types.ts";
 
 const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(1))}%`;
@@ -23,17 +24,22 @@ export function fiscalYearKey(label: string): number {
 
 export interface AeYear {
   fiscalYear: string;
+  /** Q1–Q4 / H1 / H2 for a part-year row; omitted or "FY" for a full year. */
+  periodLabel?: "FY" | "Q1" | "Q2" | "Q3" | "Q4" | "H1" | "H2";
   attainmentPct: number | null;
   closedAmount: number | null;
   quotaAmount: number | null;
 }
 
-/** All AE years, most recent first. Below-quota years are kept. */
+/** All AE years and quarters, most recent first (year, then FY > H2 > Q4 > Q3 > H1 > Q2 > Q1). Below-quota rows are kept. */
 export function aeYears(e: WorkExperienceEntry): AeYear[] {
   return [...e.scopeHeader.ae.multiYearAttainment]
     .filter((y) => y.fiscalYear.trim())
-    .sort((a, b) => fiscalYearKey(b.fiscalYear) - fiscalYearKey(a.fiscalYear));
+    .sort((a, b) => fiscalYearKey(b.fiscalYear) - fiscalYearKey(a.fiscalYear) || periodOrder(aePeriodOf(b)) - periodOrder(aePeriodOf(a)));
 }
+
+/** "FY25" for a full year, "Q3 2026" for a quarter/half: the exact period a figure belongs to. */
+export const aeYearLabel = (y: AeYear): string => aePeriodText(y);
 
 /** "127% ($3.1M closed on a $2.45M quota)" — only the parts the candidate entered. */
 export function aeYearPhrase(y: AeYear): string {
@@ -47,6 +53,12 @@ export function aeYearPhrase(y: AeYear): string {
           : "";
   if (y.attainmentPct !== null) return money ? `${pct(y.attainmentPct)} (${money})` : pct(y.attainmentPct);
   return money;
+}
+
+/** Is the newest below-100% AE row a quarter/half ("quarter") or a full year ("year")? Drives the question wording. */
+export function aeMissUnit(e: WorkExperienceEntry): "quarter" | "year" {
+  const first = belowQuotaYears(e)[0];
+  return first && (first.periodLabel ?? "FY") !== "FY" ? "quarter" : "year";
 }
 
 export function belowQuotaYears(e: WorkExperienceEntry): AeYear[] {
@@ -100,6 +112,26 @@ export function belowQuotaSdrPeriods(e: WorkExperienceEntry) {
   return belowQuotaPeriods(e.scopeHeader.sdr);
 }
 
+/** Logged SDM team attainment periods below 100%, newest first (drives the team missed-quarter recovery question). */
+export function belowQuotaSdmPeriods(e: WorkExperienceEntry) {
+  return belowQuotaRows(sdmOf(e.scopeHeader).quotaPeriods);
+}
+
+/**
+ * Every logged SDM team attainment period, newest first and UNMASKED (private scripts only), each
+ * with its own team pipeline when entered: "118% in Q3 2026 ($1.4M team pipeline), 96% in Q1 2026".
+ */
+export function sdmPeriodsPhrase(e: WorkExperienceEntry): string {
+  return sortQuotaPeriods((sdmOf(e.scopeHeader).quotaPeriods ?? []).filter(isCompleteQuotaPeriod))
+    .filter((p) => p.attainmentPct !== null || p.pipelineSourced !== null)
+    .map((p) => {
+      const pipe = p.pipelineSourced !== null ? `${formatUsdCompact(p.pipelineSourced)} team pipeline` : "";
+      if (p.attainmentPct !== null) return `${pct(p.attainmentPct)} in ${quotaPeriodText(p)}${pipe ? ` (${pipe})` : ""}`;
+      return `${pipe} in ${quotaPeriodText(p)}`;
+    })
+    .join(", ");
+}
+
 export function sdrPipelinePhrase(e: WorkExperienceEntry): string {
   const s = e.scopeHeader.sdr;
   if (s.pipelineSourcedUsd === null) return "";
@@ -137,7 +169,7 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
     add("Buyer persona", h.targetPersona);
     add("Deal size / book summary", h.dealSizeOrBookSummary);
     if (track === "ACCOUNT_EXECUTIVE") {
-      for (const y of aeYears(e)) add("Quota attainment", aeYearPhrase(y), y.fiscalYear);
+      for (const y of aeYears(e)) add("Quota attainment", aeYearPhrase(y), aeYearLabel(y));
       if (h.ae.acv !== null) add("Average ACV", formatUsdCompact(h.ae.acv));
       if (h.ae.winRate !== null) add("Win rate", pct(h.ae.winRate));
       add("Sales cycle", h.ae.salesCycleLength);
@@ -171,6 +203,12 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       const s = sdmOf(h);
       if (s.teamSize !== null) add("Reps managed", String(s.teamSize));
       if (s.teamQuotaAttainmentPct !== null) add("Team quota attainment", pct(s.teamQuotaAttainmentPct));
+      // Every logged team attainment period is a private row, newest first, sub-100% periods included and unmasked.
+      for (const p of sortQuotaPeriods((s.quotaPeriods ?? []).filter(isCompleteQuotaPeriod))) {
+        const when = quotaPeriodText(p);
+        if (p.attainmentPct !== null) add("Team quota attainment", pct(p.attainmentPct), when);
+        if (p.pipelineSourced !== null) add("Team pipeline sourced", formatUsdCompact(p.pipelineSourced), when);
+      }
       if (s.pctRepsAtQuota !== null) add("% of reps at quota", pct(s.pctRepsAtQuota));
       if (s.teamPipelineSourced !== null) add("Team pipeline sourced", formatUsdCompact(s.teamPipelineSourced));
       add("Average ramp time", s.avgRampTime);

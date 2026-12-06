@@ -13,6 +13,7 @@ import {
   type RoleTrack,
   type ScopeHeader,
 } from "../../lib/schema/resumeSchema";
+import { SdmQuotaPeriods } from "./SdmQuotaPeriods";
 
 /**
  * Scorecard editors for the four 2026.2 tracks (Sales Development Manager, Sales Enablement,
@@ -63,7 +64,7 @@ export const NEW_TRACK_SPECS: Partial<Record<RoleTrack, TrackSpec>> = {
     tags: [
       { key: "programsAndCoaching", label: "Programs & Coaching", options: SDM_PROGRAMS },
     ],
-    maskNote: "Mask Raw Dollar Quotas hides the team pipeline $. Team size, attainment %, % of reps at quota, ramp time and SQO conversion stay visible.",
+    maskNote: "Mask Raw Dollar Quotas hides the team pipeline $ (overall and per period). Team size, attainment %, % of reps at quota, ramp time and SQO conversion stay visible.",
   },
   SALES_ENABLEMENT: {
     group: "enablement",
@@ -221,6 +222,10 @@ export function NewTrackScorecardFields({ track, roleId, scope, onPatch }: NewTr
           );
         })}
       </div>
+
+      {track === "SALES_DEVELOPMENT_MANAGER" && (
+        <SdmQuotaPeriods roleId={roleId} rows={scope.sdm?.quotaPeriods ?? []} onPatch={onPatch} />
+      )}
 
       <p className="text-[11px] text-slate-500">{spec.maskNote}</p>
     </div>
