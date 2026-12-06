@@ -127,7 +127,7 @@ export function projectForTailoring(r: ResumeData): ResumeData {
 }
 /** Bump when verification, token semantics, or the meaning of target tiers changes.
  * A receipt is ephemeral: do not log it, persist it, or use it as a cache key. */
-export const TAILOR_RULES_VERSION = "2026-12-06.1";
+export const TAILOR_RULES_VERSION = "2026-12-06.3";
 const digest = async (s: string) =>
   Array.from(
     new Uint8Array(

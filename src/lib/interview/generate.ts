@@ -40,15 +40,21 @@ import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
 import { scorecardTagsFor, trackLabel } from "../resume/roleTracks.ts";
 import { detectTools, findCatalogTool } from "../resume/toolCatalog.ts";
 import { detectPivot, themesInText } from "../resume/pivot.ts";
-import { MISSED_TARGET, careerTransitionQuestion, chooseQuestion, targetAngleFor, type QuestionSpec } from "./questions.ts";
+import { attainmentPeriods, attainmentRows, cadenceWord, quotaPeriodText, quotaPeriodsOf } from "../resume/quotaPeriods.ts";
+import { MISSED_AE_QUARTER, MISSED_QUARTER, MISSED_TARGET, MISSED_TEAM_QUARTER, careerTransitionQuestion, chooseQuestion, targetAngleFor, type QuestionSpec } from "./questions.ts";
 import {
+  aeMissUnit,
+  aeYearLabel,
   aeYearPhrase,
   aeYears,
+  belowQuotaSdmPeriods,
   belowQuotaYears,
   buildScorecard,
   csBookPhrase,
   csRatesPhrase,
   generalKpiPhrases,
+  belowQuotaSdrPeriods,
+  sdrPeriodsPhrase,
   sdrPipelinePhrase,
   sdrQuotaPhrase,
   unmaskedScorecardLine,
@@ -259,28 +265,37 @@ function taskParts(x: ComposeInput): Part[] {
   const { role, track, notes, bullet, question } = x;
   const out: Part[] = [];
   if (question.kind === "missed_target_recovery") {
-    const miss = belowQuotaYears(role)[0];
-    if (miss) out.push({ text: `In ${miss.fiscalYear} I finished at ${aeYearPhrase(miss)}, below my number.`, source: "scorecard" });
+    if (track === "SDR_BDR") {
+      const missed = belowQuotaSdrPeriods(role)[0];
+      if (missed) out.push({ text: `In ${quotaPeriodText(missed)} I finished at ${missed.attainmentPct}% of my quota, below my number.`, source: "scorecard" });
+    } else if (track === "SALES_DEVELOPMENT_MANAGER") {
+      const missed = belowQuotaSdmPeriods(role)[0];
+      if (missed) out.push({ text: `In ${quotaPeriodText(missed)} my team finished at ${missed.attainmentPct}% of its quota, below its number.`, source: "scorecard" });
+    } else {
+      const miss = belowQuotaYears(role)[0];
+      if (miss) out.push({ text: `In ${aeYearLabel(miss)} I finished at ${aeYearPhrase(miss)}, below my number.`, source: "scorecard" });
+    }
     if (notes?.task.trim()) out.push({ text: sentence(notes.task), source: "notes" });
-    else out.push(prompt("what you personally committed to change after that year"));
+    else out.push(prompt(track === "SDR_BDR" ? "what you personally committed to change after that quarter" : track === "SALES_DEVELOPMENT_MANAGER" ? "what you changed in how you coached or ran the team after that quarter" : aeMissUnit(role) === "quarter" ? "what you personally committed to change after that quarter" : "what you personally committed to change after that year"));
     return out;
   }
   if (notes?.task.trim()) return [{ text: sentence(notes.task), source: "notes" }];
   if (bullet.confirmedWin?.coreKpi.trim()) return [{ text: `The KPI I owned here was ${stripEndPunct(bullet.confirmedWin.coreKpi)}.`, source: "confirmedWin" }];
   if (track === "ACCOUNT_EXECUTIVE") {
     const years = aeYears(role).filter((y) => y.quotaAmount !== null || y.attainmentPct !== null);
-    const named = years.find((y) => bullet.finalBullet.includes(y.fiscalYear)) ?? years[0];
+    // A quarter row is named by its full period ("Q3 2026"); a bullet that names only the year still matches a full-year row first.
+    const named = years.find((y) => bullet.finalBullet.includes(aeYearLabel(y))) ?? years.find((y) => (y.periodLabel ?? "FY") === "FY" && bullet.finalBullet.includes(y.fiscalYear)) ?? years[0];
     if (named) {
       out.push({
-        text: named.quotaAmount !== null ? `My number for ${named.fiscalYear} was a ${aeYearPhrase({ ...named, attainmentPct: null, closedAmount: null }).replace(/^on a /, "")}.` : `I carried a quota for ${named.fiscalYear}.`,
+        text: named.quotaAmount !== null ? `My number for ${aeYearLabel(named)} was a ${aeYearPhrase({ ...named, attainmentPct: null, closedAmount: null }).replace(/^on a /, "")}.` : `I carried a quota for ${aeYearLabel(named)}.`,
         source: "scorecard",
       });
       return out;
     }
   } else if (track === "SDR_BDR") {
     const s = role.scopeHeader.sdr;
-    if (s.sqoOrMeetingAttainmentPct !== null || s.quotaMetric) {
-      const period = s.attainmentPeriodLabel || (s.attainmentCadence === "ANNUAL" ? "annual" : "quarterly");
+    if (s.sqoOrMeetingAttainmentPct !== null || s.quotaMetric || (s.quotaPeriods ?? []).length) {
+      const period = (quotaPeriodsOf(s).source === "periods" ? "" : s.attainmentPeriodLabel) || cadenceWord(s.attainmentCadence).toLowerCase();
       return [{ text: `I carried ${article(period)} ${period} ${s.quotaMetric || "SQO/meeting"} quota.`, source: "scorecard" }];
     }
   } else if (track === "CUSTOMER_SUCCESS") {
@@ -348,7 +363,7 @@ function resultParts(x: ComposeInput, split: ReturnType<typeof splitBullet>): Pa
 
   if (track === "ACCOUNT_EXECUTIVE") {
     const years = aeYears(role).filter((y) => y.attainmentPct !== null || y.closedAmount !== null);
-    const fmt = (y: (typeof years)[number]) => (y.attainmentPct !== null ? `${y.attainmentPct}% in ${y.fiscalYear}` : `${aeYearPhrase(y)} in ${y.fiscalYear}`);
+    const fmt = (y: (typeof years)[number]) => (y.attainmentPct !== null ? `${y.attainmentPct}% in ${aeYearLabel(y)}` : `${aeYearPhrase(y)} in ${aeYearLabel(y)}`);
     if (years.length > 1 && question.kind === "missed_target_recovery") {
       // Chronological trajectory; every year is kept, including the miss.
       const [first, ...rest] = [...years].reverse();
@@ -361,6 +376,21 @@ function resultParts(x: ComposeInput, split: ReturnType<typeof splitBullet>): Pa
     if (rates && (firstCardForRole || ["at_risk_renewal", "expansion"].includes(question.kind))) {
       out.push({ text: `On that book I held ${rates.text}.`, source: "scorecard" });
       if (!rates.paired) out.push(prompt(`your ${rates.text.includes("NRR") ? "GRR" : "NRR"} for the same period — interviewers ask for both`));
+    }
+  } else if (track === "SDR_BDR" && quotaPeriodsOf(role.scopeHeader.sdr).source === "periods" && (firstCardForRole || question.kind === "missed_target_recovery")) {
+    // Period rows: every logged period is kept, newest first, sub-100% periods included.
+    const periods = attainmentPeriods(role.scopeHeader.sdr);
+    const fmt = (p: (typeof periods)[number]) => `${p.attainmentPct}% in ${quotaPeriodText(p)}`;
+    if (periods.length > 1 && question.kind === "missed_target_recovery") {
+      const [first, ...rest] = [...periods].reverse();
+      out.push({ text: `That took me from ${fmt(first)} to ${listJoin(rest.map(fmt))}.`, source: "scorecard" });
+    } else if (firstCardForRole) {
+      const all = sdrPeriodsPhrase(role);
+      if (all) out.push({ text: `Across the role my quota attainment was ${all}.`, source: "scorecard" });
+    }
+    const roleLevel = sdrPipelinePhrase(role);
+    if (firstCardForRole && roleLevel && !said().includes(formatUsdCompact(role.scopeHeader.sdr.pipelineSourcedUsd as number))) {
+      out.push({ text: `Over the role I had ${roleLevel}.`, source: "scorecard" });
     }
   } else if (track === "SDR_BDR" && firstCardForRole) {
     const q = sdrQuotaPhrase(role);
@@ -376,6 +406,17 @@ function resultParts(x: ComposeInput, split: ReturnType<typeof splitBullet>): Pa
   } else if (firstCardForRole && ["SALES_DEVELOPMENT_MANAGER", "SALES_ENABLEMENT", "REVOPS", "SALES_OPS_MANAGEMENT"].includes(track)) {
     const results = scorecardResults(role, track);
     if (results) out.push({ text: `Across the role: ${results}.`, source: "scorecard" });
+  }
+  // Sales Development Manager with logged team attainment periods: the recovery card walks the whole
+  // chronology (every period kept, the miss included). The first card's "Across the role" line below
+  // already carries every period, newest first and unmasked, from the same header formatter.
+  if (track === "SALES_DEVELOPMENT_MANAGER" && question.kind === "missed_target_recovery") {
+    const periods = attainmentRows(sdmOf(role.scopeHeader).quotaPeriods);
+    if (periods.length > 1) {
+      const fmt = (p: (typeof periods)[number]) => `${p.attainmentPct}% in ${quotaPeriodText(p)}`;
+      const [first, ...rest] = [...periods].reverse();
+      out.push({ text: `That took the team from ${fmt(first)} to ${listJoin(rest.map(fmt))}.`, source: "scorecard" });
+    }
   }
   if (question.kind === "career_transition" && x.transition?.themes.length) {
     // Only capabilities this verified line shows — never a title or metric from the target track.
@@ -522,7 +563,14 @@ export function generateStarPrep(resume: ResumeData, target: InterviewTarget | n
   // Every AE role with a below-100% year gets the missed-target question on one of its cards.
   const recoveryFor = new Map<string, number>();
   for (const role of resume.workExperience) {
-    if (roleTrackFor(resume, role) !== "ACCOUNT_EXECUTIVE" || !belowQuotaYears(role).length) continue;
+    const recoveryTrack = roleTrackFor(resume, role);
+    const missedSomething =
+      recoveryTrack === "ACCOUNT_EXECUTIVE"
+        ? belowQuotaYears(role).length > 0
+        : recoveryTrack === "SDR_BDR"
+          ? belowQuotaSdrPeriods(role).length > 0
+          : recoveryTrack === "SALES_DEVELOPMENT_MANAGER" && belowQuotaSdmPeriods(role).length > 0;
+    if (!missedSomething) continue;
     let mine = picked.filter((c) => c.role.id === role.id);
     if (!mine.length) {
       const best = eligible.filter((c) => c.role.id === role.id).sort((a, b) => b.score - a.score)[0];
@@ -588,7 +636,7 @@ export function generateStarPrep(resume: ResumeData, target: InterviewTarget | n
     const notes = o && o.bulletIndex === c.bulletIndex ? c.role.interviewStarNotes ?? null : null;
     const story = `${c.bullet.finalBullet} ${c.bullet.confirmedWin?.action ?? ""} ${c.bullet.confirmedWin?.category ?? ""} ${notesText(notes ?? undefined)}`;
     const isTransition = transitionSpec !== null && c === transitionCard;
-    const forced = recoveryFor.get(c.role.id) === c.bulletIndex ? MISSED_TARGET : isTransition ? transitionSpec : undefined;
+    const forced = recoveryFor.get(c.role.id) === c.bulletIndex ? (c.track === "SDR_BDR" ? MISSED_QUARTER : c.track === "SALES_DEVELOPMENT_MANAGER" ? MISSED_TEAM_QUARTER : aeMissUnit(c.role) === "quarter" ? MISSED_AE_QUARTER : MISSED_TARGET) : isTransition ? transitionSpec : undefined;
     const question = chooseQuestion(c.track, story, used, target, forced, usedProblems);
     const first = !seenRole.has(c.role.id);
     seenRole.add(c.role.id);

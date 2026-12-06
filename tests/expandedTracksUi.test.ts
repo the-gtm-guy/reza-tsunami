@@ -63,8 +63,10 @@ test("UX-3 per-role selector: 'This Role's Scorecard Type' lists all 8 tracks; t
   const select = tab1.slice(tab1.indexOf("id={`role-scorecard-${exp.id}`}"), tab1.indexOf("</select>", tab1.indexOf("id={`role-scorecard-${exp.id}`}")));
   assert.ok(select.includes("ROLE_TRACKS.map((t) =>"));
   assert.ok(select.includes("setRoleScorecard(curr, e.target.value as RoleTrack)"));
-  // New roles are created with an explicit scorecard type.
-  assert.ok(tab1.includes("{ ...createEmptyWorkExperience(nextId), roleTrackOverride: value.roleTrack }"));
+  // New roles are created with an explicit scorecard type (rule lives in lib/resume/newRole.ts since PR #10).
+  assert.ok(tab1.includes("onChange(addRoleToResume(value, `exp-${Date.now()}`))"));
+  const newRole = read("src/lib/resume/newRole.ts");
+  assert.ok(newRole.includes("{ ...createEmptyWorkExperience(id), roleTrackOverride: targetTrack }"));
 });
 
 test("UX-4 title -> scorecard chip is a non-destructive suggestion (Switch / Keep current), never auto-applied", () => {

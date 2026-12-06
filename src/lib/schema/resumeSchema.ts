@@ -199,8 +199,65 @@ export const AtsMonthYearSchema = z
 // 2. Structured Scope & Attainment Header (Rendered BEFORE Bullets)
 // ---------------------------------------------------------------------------
 
+/**
+ * How often the SDR/BDR quota resets. Independent of the reporting period labels in
+ * `quotaPeriods`: a Monthly quota can still be reported as Q1–Q4, H1/H2, FY or single months.
+ * (Stored values stay upper-case for backward compatibility; the UI/header show "Monthly".)
+ */
+export const SDR_QUOTA_CADENCES = ["MONTHLY", "QUARTERLY", "ANNUAL"] as const;
+export const SdrQuotaCadenceSchema = z.enum(SDR_QUOTA_CADENCES);
+export type SdrQuotaCadence = z.infer<typeof SdrQuotaCadenceSchema>;
+
+/** Reporting period labels offered by the Tab 1 `<select>`; a custom label (<= 12 chars) is also accepted. */
+export const QUOTA_PERIOD_PRESETS = [
+  "Q1", "Q2", "Q3", "Q4", "H1", "H2", "FY",
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;
+export type QuotaPeriodPreset = (typeof QUOTA_PERIOD_PRESETS)[number];
+export const QUOTA_YEAR_MIN = 1990;
+export const QUOTA_YEAR_MAX = 2035;
+export const QUOTA_CUSTOM_LABEL_MAX = 12;
+
+const canonicalQuotaPeriodLabel = (v: unknown) => {
+  if (typeof v !== "string") return v;
+  const t = v.trim().replace(/\s+/g, " ");
+  return QUOTA_PERIOD_PRESETS.find((p) => p.toLowerCase() === t.toLowerCase()) ?? t;
+};
+const quotaYearInput = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? String(v) : typeof v === "string" ? v.trim() : v);
+
+/**
+ * One reporting period of an SDR/BDR quota history. The five values below travel as ONE atomic
+ * evidence unit (year + period + attainment + pipeline): they are verified, masked, sorted and
+ * rendered together, so a figure can never be re-attributed to another period or year.
+ */
+export const QuotaPeriodSchema = z.object({
+  id: z.string().trim().min(1, "Quota period id is required"),
+  /** 4-digit year, stored as a string ("2025"); a number input is accepted and converted. */
+  year: z.preprocess(
+    quotaYearInput,
+    z
+      .string()
+      .regex(/^\d{4}$/, "Enter a 4-digit year (e.g., 2025)")
+      .refine((y) => Number(y) >= QUOTA_YEAR_MIN && Number(y) <= QUOTA_YEAR_MAX, `Year must be between ${QUOTA_YEAR_MIN} and ${QUOTA_YEAR_MAX}`)
+  ),
+  periodLabel: z.preprocess(
+    canonicalQuotaPeriodLabel,
+    z
+      .string()
+      .min(1, "Pick a period (Q1–Q4, H1/H2, FY or a month)")
+      .max(QUOTA_CUSTOM_LABEL_MAX, `Custom period labels are limited to ${QUOTA_CUSTOM_LABEL_MAX} characters`)
+      .regex(/^[\p{L}\p{N}][\p{L}\p{N} .'/&-]*$/u, "Period labels may use letters, numbers and . ' / & - only")
+      .refine((l) => /\p{L}/u.test(l), "A period label needs at least one letter")
+  ),
+  /** Verified attainment (%) for THIS period. Null when unset — never pre-filled. */
+  attainmentPct: z.number().min(0, "Attainment % cannot be negative").max(1000, "Verify attainment % value").nullable().default(null),
+  /** Verified pipeline sourced ($ USD) for THIS period. Null when unset — never pre-filled. */
+  pipelineSourced: z.number().min(0, "Pipeline sourced cannot be negative").nullable().default(null),
+});
+export type QuotaPeriod = z.infer<typeof QuotaPeriodSchema>;
+
 export const SdrScopeFieldsSchema = z.object({
-  attainmentCadence: z.enum(["QUARTERLY", "ANNUAL"]).default("QUARTERLY"),
+  attainmentCadence: SdrQuotaCadenceSchema.default("QUARTERLY"),
   /** Optional period label for the quota figure, e.g. "Q3". Empty = fall back to the cadence word. */
   attainmentPeriodLabel: z.string().trim().default(""),
   /** Which quota the % refers to. Empty = renders the neutral "SQO/Meeting" label. */
@@ -221,14 +278,38 @@ export const SdrScopeFieldsSchema = z.object({
     .nullable()
     .default(null),
   outboundMotionTags: z.array(SdrStackTagSchema).default([]),
+  /**
+   * Multi-period quota history (year + period label + attainment + pipeline per row). OPTIONAL with
+   * NO default so legacy single-period drafts (`attainmentPeriodLabel` / `sqoOrMeetingAttainmentPct` /
+   * `pipelineSourcedUsd`) and existing fixtures parse to exactly the same object. Read through
+   * `quotaPeriodsOf()` (lib/resume/quotaPeriods.ts), which falls back to the legacy fields.
+   */
+  quotaPeriods: z.array(QuotaPeriodSchema).max(48, "Keep quota history to 48 periods or fewer").optional(),
 });
 export type SdrScopeFields = z.infer<typeof SdrScopeFieldsSchema>;
 
-export const AeFiscalYearAttainmentSchema = z.object({
+/**
+ * Reporting period of one AE attainment row. Omitted (undefined) and "FY" both mean a full
+ * fiscal/calendar year, exactly as every pre-quarter draft was read. A candidate with under a year
+ * in the role can log Q1–Q4 (or H1/H2) plus the year instead.
+ */
+export const AE_PERIOD_LABELS = ["FY", "Q1", "Q2", "Q3", "Q4", "H1", "H2"] as const;
+export const AePeriodLabelSchema = z.enum(AE_PERIOD_LABELS);
+export type AePeriodLabel = z.infer<typeof AePeriodLabelSchema>;
+
+export const AeFiscalYearAttainmentSchema = z
+  .object({
   fiscalYear: z
     .string()
     .trim()
     .min(1, "Enter fiscal/calendar year label (e.g., FY25 or 2025)"),
+  /**
+   * OPTIONAL with NO default: legacy single-year and multi-year rows parse to exactly the same
+   * object. A Q1–Q4 / H1 / H2 row is bound to its year, so it needs a year in `fiscalYear`.
+   */
+  periodLabel: z
+    .preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), AePeriodLabelSchema)
+    .optional(),
   attainmentPct: z
     .number()
     .min(0, "Attainment % cannot be negative")
@@ -245,7 +326,11 @@ export const AeFiscalYearAttainmentSchema = z.object({
     .min(0, "Quota amount cannot be negative")
     .nullable()
     .default(null),
-});
+  })
+  .refine((row) => !row.periodLabel || row.periodLabel === "FY" || /\d{2}/.test(row.fiscalYear), {
+    path: ["fiscalYear"],
+    message: "A quarter or half needs its year (e.g., 2026 or FY26) so the figure stays bound to one period",
+  });
 export type AeFiscalYearAttainment = z.infer<
   typeof AeFiscalYearAttainmentSchema
 >;
@@ -358,6 +443,13 @@ export const SdmScopeFieldsSchema = z.object({
   sqoConversionRate: optionalPct(100, "SQO conversion %"),
   programsAndCoaching: z.array(SdmProgramSchema).default([]),
   tools: z.array(SdmToolSchema).default([]),
+  /**
+   * Quarter-by-quarter (or H1/H2, FY, month) team attainment: the same atomic year + period label +
+   * attainment % + pipeline $ row as an SDR/BDR quota period (here `pipelineSourced` is TEAM
+   * pipeline). OPTIONAL with NO default, so legacy SDM drafts parse to exactly the same object and
+   * the single overall `teamQuotaAttainmentPct` keeps working alongside it.
+   */
+  quotaPeriods: z.array(QuotaPeriodSchema).max(48, "Keep team attainment history to 48 periods or fewer").optional(),
 });
 export type SdmScopeFields = z.infer<typeof SdmScopeFieldsSchema>;
 

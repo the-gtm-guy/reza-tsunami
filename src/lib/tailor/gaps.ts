@@ -58,11 +58,21 @@ export function roleSignals(h: ScopeHeader, t: RoleTrack) {
         h.sdr.quotaMetric || "SQO/Meeting quota",
       );
       metric(h.sdr.pipelineSourcedUsd, "qualified pipeline sourced");
+      // Logged quota periods are SQO/Meeting quota proof too (and per-period pipeline proves sourcing).
+      for (const row of h.sdr.quotaPeriods ?? []) {
+        metric(row.attainmentPct, h.sdr.quotaMetric || "SQO/Meeting quota", "quota attainment");
+        metric(row.pipelineSourced, "qualified pipeline sourced");
+      }
       break;
     case "SALES_DEVELOPMENT_MANAGER": {
       const s = sdmOf(h), tags = scorecardTagsFor(h, t);
       skills.push(...tags.tools, ...tags.methods);
       metric(s.teamQuotaAttainmentPct, "team quota attainment");
+      // Logged team attainment periods are team-quota proof too (and per-period pipeline proves sourcing).
+      for (const row of s.quotaPeriods ?? []) {
+        metric(row.attainmentPct, "team quota attainment");
+        metric(row.pipelineSourced, "team pipeline sourced");
+      }
       metric(s.pctRepsAtQuota, "reps at quota");
       metric(s.teamPipelineSourced, "team pipeline sourced");
       metric(s.sqoConversionRate, "SQO conversion");

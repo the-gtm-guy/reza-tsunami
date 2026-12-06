@@ -73,7 +73,7 @@ test("UI-3 intentional uppercase is untouched: the private brag-book banner and 
 // ---------------------------------------------------------------------------------------------
 
 test("UI-4 `+ Add Role`, `+ Add XYZ / CAR Bullet` and `+ Lock Metric` are shrink-0 whitespace-nowrap", () => {
-  for (const label of ["+ Add Role", "+ Add XYZ / CAR Bullet", "+ Lock Metric", "+ Add Fiscal Year", "+ Add KPI"]) {
+  for (const label of ["+ Add Role", "+ Add XYZ / CAR Bullet", "+ Lock Metric", "+ Add Year / Quarter", "+ Add KPI"]) {
     const cls = classNameBefore(tab1, label);
     assert.match(cls, /\bwhitespace-nowrap\b/, `${label} needs whitespace-nowrap`);
     assert.match(cls, /\bshrink-0\b/, `${label} needs shrink-0`);

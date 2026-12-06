@@ -16,6 +16,8 @@ import { selectedToolsOf } from "../resume/roleTools.ts";
 import { TOOL_NAMES, companyOwnsTool, detectTools, findCatalogTool, mentionsTool, normalizeToolName } from "../resume/toolCatalog.ts";
 import { preflightForTailoring } from "../export/preflight.ts";
 import { isRoleMasked } from "../resume/mask.ts";
+import { cadenceWord, findDuplicateQuotaPeriods, isCompleteQuotaPeriod, quotaPeriodKey, quotaPeriodText } from "../resume/quotaPeriods.ts";
+import { aePeriodKey, aePeriodText, hasAePeriodYear } from "../resume/aePeriods.ts";
 import { findMaskLeakFigures } from "../resume/moneyFigures.ts";
 import { findStarNarrative, findUnresolvedPlaceholders } from "../resume/bulletChecks.ts";
 
@@ -110,13 +112,32 @@ function inventory(scope: ScopeHeader, track: RoleTrack): Atom[] {
     add("pipeline", usd(s.pipelineSourcedUsd), ["qualified pipeline sourced", "pipeline sourced", "sourced pipeline"], window,
       window ? ["Sourced Q in P (?:qualified )?pipeline", "Sourced Q in (?:qualified )?pipeline in P", "Sourced Q (?:in )?(?:qualified )?pipeline \\(P\\)"]
         : ["Sourced Q in (?:qualified )?pipeline", "Sourced Q (?:qualified )?pipeline"], true);
+    // Multi-period history. EACH row is one atom whose period is "<label> <year>": attainment and
+    // pipeline are bound to that exact period text, so Q3 2025's 134% can never verify as Q1 2025,
+    // as 2024, or as a period-less claim. A (year, label) listed twice is ambiguous: neither row verifies.
+    const rows = (s.quotaPeriods ?? []).filter(isCompleteQuotaPeriod);
+    const dupes = new Set(findDuplicateQuotaPeriods(rows).map((d) => d.key));
+    // Quota cadence is a different fact from the period label. Only the cadence the candidate set
+    // to Monthly adds a wording ("monthly quota"); a Monthly quota is never described as quarterly.
+    const cadenceLabels = s.attainmentCadence === "MONTHLY" ? [`${lc(cadenceWord(s.attainmentCadence))} quota`, `${lc(cadenceWord(s.attainmentCadence))} quota attainment`] : [];
+    for (const row of rows) {
+      if (dupes.has(quotaPeriodKey(row))) continue;
+      const period = quotaPeriodText(row);
+      add("quota-period", pct(row.attainmentPct), [quota, `${quota} attainment`, ...cadenceLabels], period,
+        ["Q of P L", `${neutral} Q of P L`, `${neutral} Q of L in P`, "Q of L in P"]);
+      add("pipeline-period", usd(row.pipelineSourced), ["qualified pipeline sourced", "pipeline sourced", "sourced pipeline"], period,
+        ["Sourced Q in P (?:qualified )?pipeline", "Sourced Q in (?:qualified )?pipeline in P", "Sourced Q (?:in )?(?:qualified )?pipeline \\(P\\)"], true);
+    }
   } else if (track === "ACCOUNT_EXECUTIVE") {
     const ae = scope.ae;
-    const periods = ae.multiYearAttainment.map(y => lc(y.fiscalYear));
+    // Each row is bound to its period text: "FY25" for a full year (as before), "Q3 2026" for a quarter
+    // or half. A (year, period) listed twice is ambiguous, so neither row verifies; a quarter without a
+    // year has no period to bind to and never verifies.
+    const periods = ae.multiYearAttainment.map(y => aePeriodKey(y));
     const duplicate = duplicatesOf(periods);
     for (const y of ae.multiYearAttainment) {
-      const p = y.fiscalYear;
-      if (!p || duplicate.has(lc(p))) continue;
+      const p = aePeriodText(y);
+      if (!y.fiscalYear.trim() || !hasAePeriodYear(y) || duplicate.has(aePeriodKey(y))) continue;
       // A missing percentage stays missing. Reject internally contradictory row data;
       // allow the explicitly entered figure to have been rounded or truncated to its precision.
       if (y.closedAmount !== null && y.quotaAmount !== null && y.attainmentPct !== null) {
@@ -166,6 +187,20 @@ function inventory(scope: ScopeHeader, track: RoleTrack): Atom[] {
     }
     add("team-size", s.teamSize === null ? [] : numbers(s.teamSize), [s.teamSize === 1 ? "rep" : "reps"], "",
       ["Managed Q L", "Led Q L", "Managed a team of Q L", "Led a team of Q L"]);
+    // Quarter-by-quarter team attainment. EACH row is one atom whose period is "<label> <year>":
+    // attainment and team pipeline are bound to that exact period text, so Q3 2026's 118% can never
+    // verify as Q1 2026, FY 2026 or another year. A (year, label) listed twice verifies neither row.
+    const rows = (s.quotaPeriods ?? []).filter(isCompleteQuotaPeriod);
+    const dupes = new Set(findDuplicateQuotaPeriods(rows).map((d) => d.key));
+    for (const row of rows) {
+      if (dupes.has(quotaPeriodKey(row))) continue;
+      const period = quotaPeriodText(row), P = escape(period);
+      add("team-attainment-period", pct(row.attainmentPct), ["team quota attainment", "team quota", "team attainment"], period,
+        [`Led (?:the )?team to Q (?:of )?team quota (?:in|for) ${P}`, `Drove (?:the )?team to Q (?:of )?team quota (?:in|for) ${P}`,
+          `${P}: led (?:the )?team to Q (?:of )?team quota`]);
+      add("team-pipeline-period", usd(row.pipelineSourced), ["team pipeline sourced", "team-sourced pipeline"], period,
+        [`Sourced Q in team pipeline (?:in|for) ${P}`, `Team sourced Q in (?:qualified )?pipeline (?:in|for) ${P}`, `${P}: sourced Q in team pipeline`], true);
+    }
   } else if (track === "SALES_ENABLEMENT") {
     const s = enablementOf(scope);
     add("adoption", pct(s.adoptionOrCertificationPct),
@@ -224,6 +259,9 @@ function coherent(ms: Match[], track: RoleTrack, atoms: Atom[]): boolean {
   if (track === "CUSTOMER_SUCCESS" && kinds.has("nrr") && !kinds.has("grr")) return false;
   if (kinds.has("grr") && !kinds.has("nrr") && atoms.some(a => a.kind === "nrr")) return false;
   if (track === "ACCOUNT_EXECUTIVE" && new Set(ms.map(m => m.atom.period).filter(Boolean)).size > 1) return false;
+  // SDR period rows: one clause may state figures for ONE period only (no Q1 + Q3 blending, no trend).
+  if ((track === "SDR_BDR" || track === "SALES_DEVELOPMENT_MANAGER") &&
+    new Set(ms.filter(m => m.atom.kind.endsWith("-period")).map(m => m.atom.period)).size > 1) return false;
   return true;
 }
 

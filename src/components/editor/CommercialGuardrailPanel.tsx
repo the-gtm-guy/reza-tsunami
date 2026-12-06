@@ -205,7 +205,7 @@ function FindingCard({
             onClick={() => onAddAeFiscalYear(finding.experienceId)}
             className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800"
           >
-            + Add Blank Fiscal Year Row
+            + Add Blank Year / Quarter Row
           </button>
         )}
 
