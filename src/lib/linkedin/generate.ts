@@ -19,6 +19,7 @@ import type { ResumeData, RoleTrack, WorkExperienceEntry } from "../schema/resum
 import { buildScopeHeader, acvBandLabel, formatUsdBand, findRawDollarFigures } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { isCurrentRole, isRoleMasked } from "../resume/mask.ts";
+import { attainmentPeriods, quotaPeriodText } from "../resume/quotaPeriods.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
@@ -366,6 +367,20 @@ function credibilityAnchor(ctx: Ctx, e: WorkExperienceEntry): string {
   const h = e.scopeHeader;
   if (track === "ACCOUNT_EXECUTIVE" && h.ae.rankOrClub.trim() && !findRawDollarFigures(h.ae.rankOrClub).length) {
     return h.ae.rankOrClub.trim();
+  }
+  // SDR/BDR with several logged periods: the headline never cherry-picks one quarter. It states the
+  // whole logged range (lowest and highest attainment, sub-100% periods included) and the span covered.
+  if (track === "SDR_BDR") {
+    const periods = attainmentPeriods(h.sdr);
+    if (periods.length > 1) {
+      const pcts = periods.map((p) => p.attainmentPct as number);
+      const lo = Math.min(...pcts);
+      const hi = Math.max(...pcts);
+      const range = lo === hi ? `${hi}%` : `${lo}%\u2013${hi}%`;
+      const oldest = quotaPeriodText(periods[periods.length - 1]);
+      const newest = quotaPeriodText(periods[0]);
+      return `Quota attainment ${range} across ${periods.length} periods (${oldest === newest ? oldest : `${oldest}\u2013${newest}`})`;
+    }
   }
   const built = buildScopeHeader(h, track, { mask: true });
   const results = built.segments.filter((s) => s.label !== "Scope").map((s) => s.value).join(" · ");

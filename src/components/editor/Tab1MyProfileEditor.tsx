@@ -28,6 +28,8 @@ import { CommercialGuardrailPanel } from "./CommercialGuardrailPanel";
 import { ResumeImportCard } from "./ResumeImportCard";
 import { NewTrackScorecardFields, isNewTrack } from "./NewTrackScorecardFields";
 import { RoleToolPicker } from "./RoleToolPicker";
+import { SdrQuotaPeriods } from "./SdrQuotaPeriods";
+import { addRoleToResume } from "../../lib/resume/newRole";
 import { TargetToolSelector } from "./TargetToolSelector";
 import type { TargetCompanyProfile } from "../../lib/target/schema";
 import { addSkillEntry, removeSkillEntry } from "../../lib/resume/toolSync";
@@ -160,16 +162,10 @@ export function Tab1MyProfileEditor({
   };
 
   const handleAddExperience = () => {
-    const nextId = `exp-${Date.now()}`;
-    onChange({
-      ...value,
-      workExperience: [
-        ...value.workExperience,
-        // A new role starts on the Target Role Track's scorecard, set EXPLICITLY so changing the
-        // target later never changes it. The title chip suggests a better fit once a title is typed.
-        { ...createEmptyWorkExperience(nextId), roleTrackOverride: value.roleTrack },
-      ],
-    });
+    // A new role starts on the Target Role Track's scorecard, set EXPLICITLY so changing the target
+    // later never changes it (the title chip suggests a better fit once a title is typed). The first
+    // role defaults to current; every later role is a PAST role with an unlocked, empty end date.
+    onChange(addRoleToResume(value, `exp-${Date.now()}`));
   };
 
   return (
@@ -771,6 +767,7 @@ export function Tab1MyProfileEditor({
                                   sdr: {
                                     ...curr.scopeHeader.sdr,
                                     attainmentCadence: e.target.value as
+                                      | "MONTHLY"
                                       | "QUARTERLY"
                                       | "ANNUAL",
                                   },
@@ -779,6 +776,7 @@ export function Tab1MyProfileEditor({
                             }
                             className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                           >
+                            <option value="MONTHLY">Monthly</option>
                             <option value="QUARTERLY">Quarterly</option>
                             <option value="ANNUAL">Annual</option>
                           </select>
@@ -909,6 +907,20 @@ export function Tab1MyProfileEditor({
                           />
                         </label>
                       </div>
+
+                      <SdrQuotaPeriods
+                        roleId={exp.id}
+                        sdr={exp.scopeHeader.sdr}
+                        onChange={(update) =>
+                          updateExperience(exp.id, (curr) => ({
+                            ...curr,
+                            scopeHeader: {
+                              ...curr.scopeHeader,
+                              sdr: update(curr.scopeHeader.sdr),
+                            },
+                          }))
+                        }
+                      />
 
                       <div>
                         <span className="block text-xs font-medium text-slate-700">

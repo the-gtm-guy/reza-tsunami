@@ -331,6 +331,10 @@ export function knownFigures(resume: ResumeData): Known {
     if (h.ae.rankOrClub.trim()) k.club = true;
     if (h.sdr.sqoOrMeetingAttainmentPct !== null) addPct(k, "quota", h.sdr.sqoOrMeetingAttainmentPct);
     if (h.sdr.pipelineSourcedUsd !== null) addMoney(k, "pipeline", h.sdr.pipelineSourcedUsd);
+    for (const row of h.sdr.quotaPeriods ?? []) {
+      if (row.attainmentPct !== null) addPct(k, "quota", row.attainmentPct);
+      if (row.pipelineSourced !== null) addMoney(k, "pipeline", row.pipelineSourced);
+    }
     if (h.cs.nrrPct !== null) addPct(k, "nrr", h.cs.nrrPct);
     if (h.cs.grrPct !== null) addPct(k, "grr", h.cs.grrPct);
     if (h.cs.logoChurnPct !== null) addPct(k, "churn", h.cs.logoChurnPct);

@@ -22,6 +22,14 @@ export const MISSED_TARGET: QuestionSpec = {
   why: "Your scorecard keeps a below-100% year — AE interviewers almost always probe it. Own it and show the recovery.",
 };
 
+/** SDR/BDR variant: a logged quota period below 100% unlocks the same recovery question, worded for a quarter/month. */
+export const MISSED_QUARTER: QuestionSpec = {
+  kind: "missed_target_recovery",
+  signal: null,
+  text: "Tell me about a quarter (or month) when you missed your quota. What did you change, and what happened next?",
+  why: "Your scorecard keeps a below-100% quota period — SDR/BDR interviewers probe it. Own it and show the recovery.",
+};
+
 // 2026.2 tracks -------------------------------------------------------------------------------
 const NEW_TRACK_BANK = {
   SALES_DEVELOPMENT_MANAGER: [

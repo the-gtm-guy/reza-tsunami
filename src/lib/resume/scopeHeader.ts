@@ -16,6 +16,7 @@
 import type { GeneralKpi, RoleTrack, ScopeHeader } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { findMaskLeakFigures, stripMoneyClauses } from "./moneyFigures.ts";
+import { cadenceWord, quotaPeriodText, quotaPeriodsOf } from "./quotaPeriods.ts";
 
 export const MIDDOT = " · ";
 export const SEGMENT_SEPARATOR = " | ";
@@ -37,6 +38,9 @@ export type ScopeHeaderWarningCode =
   | "MASKED_DOLLARS_HIDDEN"
   | "MASK_FREETEXT_DOLLARS"
   | "MASK_BULLET_DOLLARS"
+  | "QUOTA_PERIOD_DUPLICATE"
+  | "QUOTA_PERIOD_INCOMPLETE"
+  | "QUOTA_LEGACY_NOT_SHOWN"
   | "GENERAL_KPI_INCOMPLETE";
 
 export interface ScopeHeaderWarning {
@@ -324,6 +328,16 @@ function buildAe(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   return segments;
 }
 
+/**
+ * SDR/BDR attainment. Legacy single-period drafts keep their exact wording:
+ *   Attainment: 134% Q3 SQO Quota · $4.2M Annual Qualified Pipeline Sourced
+ * With `quotaPeriods` the rows are listed newest first, each as one atomic unit, and the quota
+ * cadence follows as a qualifier (cadence is NOT a period label):
+ *   Attainment: Q4 2025: 128% · Q3 2025: 134% ($1.4M pipeline) · Q2 2025: 112% (Monthly quota) · $4.2M Annual Qualified Pipeline Sourced
+ * (the cadence qualifier closes the period list; a row without a valid year is left out and warned)
+ * Masked: every per-period and role-level pipeline $ is omitted; cadence, years, period labels
+ * and percentages stay. Sub-100% periods are printed exactly as entered.
+ */
 function buildSdr(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const { sdr } = scope;
   const { segment, persona, deal } = freeText(scope, ctx);
@@ -332,11 +346,62 @@ function buildSdr(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const scopeValue = leadWithParens(segment, [persona || (segment ? "" : deal)]);
   if (scopeValue) segments.push({ label: "Scope", value: scopeValue });
 
+  const history = quotaPeriodsOf(sdr);
+  if (history.incomplete.length) {
+    warn(
+      ctx,
+      "QUOTA_PERIOD_INCOMPLETE",
+      "warn",
+      `${history.incomplete.length} quota period row${history.incomplete.length === 1 ? " has" : "s have"} no valid year or period label and ${history.incomplete.length === 1 ? "is" : "are"} left out of the preview header; downloads ask you to fix ${history.incomplete.length === 1 ? "it" : "them"}. Add a 4-digit year (e.g., 2025) and pick a period, or remove the row.`
+    );
+  }
   const parts: string[] = [];
-  if (sdr.sqoOrMeetingAttainmentPct !== null) {
-    const period =
-      sdr.attainmentPeriodLabel.trim() ||
-      (sdr.attainmentCadence === "QUARTERLY" ? "Quarterly" : "Annual");
+  if (history.source === "periods") {
+    const items: string[] = [];
+    let hiddenPipeline = false;
+    for (const p of history.periods) {
+      const label = quotaPeriodText(p);
+      // A custom label such as "$1.4M" is not a period: fail closed instead of printing a figure.
+      if (ctx.mask && containsDollarFigure(label)) {
+        hiddenDollar(ctx, "a quota period label (it contained a $ figure)");
+        continue;
+      }
+      let item = "";
+      if (p.attainmentPct !== null) {
+        item = `${label}: ${p.attainmentPct}%`;
+        if (p.pipelineSourced !== null) {
+          if (ctx.mask) hiddenPipeline = true;
+          else item += ` (${formatUsdCompact(p.pipelineSourced)} pipeline)`;
+        }
+      } else if (p.pipelineSourced !== null) {
+        if (ctx.mask) hiddenPipeline = true;
+        else item = `${label}: ${formatUsdCompact(p.pipelineSourced)} Qualified Pipeline`;
+      }
+      if (item) items.push(item);
+    }
+    if (hiddenPipeline) hiddenDollar(ctx, "per-period pipeline sourced ($)");
+    if (items.length) {
+      const qualifier = `${cadenceWord(history.cadence)} quota${sdr.quotaMetric ? `, ${sdr.quotaMetric}` : ""}`;
+      parts.push(`${items.join(MIDDOT)} (${qualifier})`);
+    }
+    for (const d of history.duplicates) {
+      warn(
+        ctx,
+        "QUOTA_PERIOD_DUPLICATE",
+        "warn",
+        `${d.text} is listed ${d.ids.length} times on this role. Keep one row per period so a recruiter reads one figure for it.`
+      );
+    }
+    if (history.legacyShadowed && history.legacy) {
+      warn(
+        ctx,
+        "QUOTA_LEGACY_NOT_SHOWN",
+        "warn",
+        `The single-period figure (${history.legacy.attainmentPct}%${history.legacy.periodLabel ? ` ${history.legacy.periodLabel}` : ""}) is not shown while Quota Periods are listed. Move it into a period row with its year, or clear it.`
+      );
+    }
+  } else if (sdr.sqoOrMeetingAttainmentPct !== null) {
+    const period = sdr.attainmentPeriodLabel.trim() || cadenceWord(sdr.attainmentCadence);
     const metric = sdr.quotaMetric || "SQO/Meeting";
     parts.push(`${sdr.sqoOrMeetingAttainmentPct}% ${period} ${metric} Quota`);
   }

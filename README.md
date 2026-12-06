@@ -42,6 +42,22 @@ Scope: $6M Mid-Market Book (45 Accounts) | Metrics: 112% NRR · 94% GRR · $1.1M
 "Mask Raw Dollar Quotas" (`scopeHeader.confidentialityMode`) swaps raw dollars for percentages + a deal-size band:
 `Scope: Mid-Market FinTech ($75K–$150K ACV · 4-mo cycle · 29% win rate) | Attainment: FY25: 127% · FY24: 104% · FY23: 91% · President's Club`
 
+### SDR/BDR multi-period quota history and Monthly cadence
+`sdr.attainmentCadence` is `MONTHLY | QUARTERLY | ANNUAL` (shown as Monthly, Quarterly, Annual). It is **how often the quota resets**, never a period label: a Monthly quota can still be logged as Q1–Q4, H1/H2, FY or single months, always with a year.
+
+`sdr.quotaPeriods` is optional (no default, so legacy single-period drafts and fixtures parse to the identical object). Each row is one atomic unit `{ id, year (1990–2035), periodLabel (Q1–Q4 | H1 | H2 | FY | Jan–Dec | custom ≤12 chars), attainmentPct?, pipelineSourced? }`:
+
+```
+Scope: Enterprise FinTech (VP Finance/CFO) | Attainment: Q1 2026: 97% · Q4 2025: 128% · Q3 2025: 134% ($1.4M pipeline) · Q2 2025: 112% · Q1 2025: 105% (Monthly quota, SQO) · $4.2M Annual Qualified Pipeline Sourced
+Masked:  Scope: … | Attainment: Q1 2026: 97% · Q4 2025: 128% · Q3 2025: 134% · Q2 2025: 112% · Q1 2025: 105% (Monthly quota, SQO)
+```
+- **One reader, one sorter** (`src/lib/resume/quotaPeriods.ts`): newest first (year desc, then FY > H2 > Q4 > Q3 > H1 > Q2 > Q1 and Dec → Jan; custom labels last). `quotaPeriodsOf()` falls back to the legacy `attainmentPeriodLabel` / `sqoOrMeetingAttainmentPct` / `pipelineSourcedUsd` when no rows exist. When both exist the header uses the rows, keeps the legacy figure in the data, and warns (`QUOTA_LEGACY_NOT_SHOWN`) so it can be moved into a row.
+- **Honest by construction:** sub-100% periods print exactly as entered (also when masked). Duplicate `(year, label)` rows warn (`QUOTA_PERIOD_DUPLICATE`, scanner `SDR_DUPLICATE_QUOTA_PERIOD`) and never verify as tailoring evidence. A row without a valid year/label is left out of the preview header, warned, and refused by the schema (422 with the path) at download time.
+- **Masking:** masked output omits every per-period and role-level pipeline `$` and keeps cadence, years, labels and percentages.
+- **Gate 1:** each row is its own evidence atom bound to the exact period text (`Q3 2025`); Q3 2025's 134% cannot verify as Q1 2025, 2024, a period-less claim or a two-period blend. Only a Monthly cadence adds the wording "monthly quota"; "quarterly quota" never verifies under Monthly.
+- **Downstream:** the Commercial Guardrail Scanner treats rows as attainment proof (gentle tip for one isolated period on a multi-year role); LinkedIn highlights list every period (no `$` when masked) and the headline states the whole logged range (`Quota attainment 97%–134% across 5 periods (Q1 2025–Q1 2026)`) instead of one quarter; the private brag book lists every period unmasked and any period below 100% unlocks a missed-quarter recovery question.
+- **`+ Add Role`:** Role #1 starts as the current role; every later role starts as a past role (`isCurrentRole: false`, empty unlocked `endDate`, dates unconfirmed) via `src/lib/resume/newRole.ts`.
+
 ## Eight role tracks, mixed histories and Transferable Pivot Mode
 `ResumeData.roleTrack` is the **Target Role Track** — the role the candidate is applying for. Each job's `roleTrackOverride` is **that job's own scorecard** ("what you actually did here"). A role is always rendered, audited and used as evidence on `roleTrackOverride ?? roleTrack`, so an SDM can apply to SDR / BDR, Sales Enablement, RevOps or Sales Ops without any past job being re-scored as the target.
 
@@ -58,7 +74,7 @@ Scope: $6M Mid-Market Book (45 Accounts) | Metrics: 112% NRR · 94% GRR · $1.1M
 - **Tab 1.** "Target Role Track (The Role You Are Applying For)" shows all 8 tracks in a `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` grid. Changing it calls `retargetResume()`, which first pins roles that still follow the target implicitly, so no past scorecard flips. Each role card has "This Role's Scorecard Type (What You Actually Did Here)"; new roles get it set explicitly. Typing a title shows a one-click suggestion chip (`suggestScorecardForTitle`, e.g. "Title looks like Sales Development Manager — switch this role's scorecard?") — never applied automatically, and switching keeps every figure on every scorecard. Roles whose scorecard differs from the target show a **Transferable Pivot Mode** badge (`Transferable Bridge: Sales Development Manager → SDR / BDR`).
 - **Guardrails** audit each role against its own scorecard. New rules: `SDM_VAGUE_TEAM_CLAIM`, `ENABLEMENT_VAGUE_PROGRAM_CLAIM`, `REVOPS_VAGUE_SYSTEMS_CLAIM`, `SALES_OPS_VAGUE_REPORTING_CLAIM` (warnings, only when the bullet has no proof for that track) and four `*_MISSING_*_SCORECARD` credibility tips when context is entered without any outcome.
 - **Pivot** (`src/lib/resume/pivot.ts`): when the Target Role Track differs from the most recent role's scorecard, Tabs 2 and 3 recommend **HybridPivot** (Summary + Skills above Work Experience). Transferable themes come from a closed vocabulary per target track and count only when the candidate's own finished resume lines, that role's scorecard tags, or that role's scorecard fields show them.
-- **Tailoring** (`/api/tailor-resume`): Gate 1 still decides every sentence. In pivot mode, verified wording that shows target-track themes ranks first within its role and carries `transferable` labels; the response adds `pivot` (bridges, verified themes, HybridPivot). Target-track tools the role never selected cannot be attested in a win (and naming an unattested product fails closed); JD-only tools stay in `honestGaps`. `TAILOR_RULES_VERSION` is `2026-12-06.1`.
+- **Tailoring** (`/api/tailor-resume`): Gate 1 still decides every sentence. In pivot mode, verified wording that shows target-track themes ranks first within its role and carries `transferable` labels; the response adds `pivot` (bridges, verified themes, HybridPivot). Target-track tools the role never selected cannot be attested in a win (and naming an unattested product fails closed); JD-only tools stay in `honestGaps`. `TAILOR_RULES_VERSION` is `2026-12-06.2` (SDR/BDR quota-period atoms added).
 - **LinkedIn (Tab 5)** frames the headline (`<verified title> | <Target> focus: <verified themes> | …`) and the About hook ("Now focused on … roles, bringing …") from verified themes only; experience titles, companies and dates stay identical to the resume (title parity passes) and honest gaps never appear in public copy.
 - **STAR prep (Tab 6)** has question banks for all four new tracks and adds exactly one **career-transition** question in pivot mode, anchored to a verified line from the most recent off-target role; it never displaces the AE missed-target question.
 
@@ -205,6 +221,7 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 - `templateSettings.templateId` now `ClassicExecutive | ModernTech | CorporateStandard | HybridPivot`; legacy ids are mapped (`EXECUTIVE_COMPACT→ClassicExecutive`, `MODERN_LINEAR→ModernTech`, `CLASSIC_CHRONOLOGICAL→CorporateStandard`, `GTM_SCORECARD→HybridPivot`)
 - `formatScopeHeaderLines()` keeps its signature but now returns one labelled paragraph (0 or 1 string). Canonical test 3 updated to the new contract.
 - Tab 1 editor: toggle relabelled "Mask Raw Dollar Quotas", inputs for the new fields, formatter warnings under the live preview.
+- `sdr.attainmentCadence` gains `MONTHLY`; `sdr.quotaPeriods` is optional (absent in older data, no version bump needed).
 - `scopeHeader.roleTools` (optional string list, no default): tools selected on a role for any track; absent in older data. Skills gains a Tab 1 editor and the target-job tool selector.
 - `ROLE_TRACKS` adds `SALES_DEVELOPMENT_MANAGER`, `SALES_ENABLEMENT`, `REVOPS`, `SALES_OPS_MANAGEMENT`; `scopeHeader.sdm`, `.enablement`, `.revops`, `.salesOps` are optional (absent in older data, no version bump needed).
 
@@ -242,6 +259,8 @@ node scripts/e2e-audit-http.ts   # /api/ats-audit across 4 templates x masked/un
 node scripts/e2e-linkedin-http.ts   # /api/linkedin-sync masked/unmasked + live parity + demo gate; 8 downloads unaffected
 node scripts/e2e-interview-deploy-http.ts   # Tab 6 cards + .md/.pdf brag book, notes isolation on 6 routes, /api/health, headers, no-store, 429
 node scripts/e2e-tracks-pivot-http.ts   # new-track headers in real .docx/.pdf (masked + unmasked), role-authentic scan, pivot tailoring, LinkedIn parity, Tab 6 transition question
+node scripts/e2e-tool-catalog-http.ts   # tool catalog, per-role verification, synced Skills in real downloads
+node scripts/e2e-quota-periods-http.ts   # Monthly quota + multi-period SDR history: real .docx/.pdf, Gate 1 swaps, scanner, LinkedIn range headline, brag book
 node scripts/export-samples.ts samples   # 4 templates x masked/full x docx/pdf
 ```
 

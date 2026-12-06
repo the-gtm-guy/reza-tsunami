@@ -8,6 +8,7 @@ import type {
 } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { hasQuotaValue, quotaPeriodText, quotaPeriodsOf } from "../resume/quotaPeriods.ts";
 
 // ---------------------------------------------------------------------------
 // 1. Guardrail Finding Schema & Types
@@ -22,6 +23,9 @@ export const GuardrailRuleCodeSchema = z.enum([
   "AE_SINGLE_PEAK_YEAR_ON_MULTI_YEAR_ROLE",
   "CS_NRR_WITHOUT_GRR",
   "SDR_MISSING_OUTCOME_SCORECARD",
+  "SDR_SINGLE_QUOTA_PERIOD_ON_MULTI_YEAR_ROLE",
+  "SDR_DUPLICATE_QUOTA_PERIOD",
+  "SDR_LEGACY_QUOTA_SHADOWED",
   "BULLET_STAR_PROSE_OR_LENGTH",
   // 2026.2 tracks — each role is audited against ITS OWN scorecard (roleTrackOverride ?? roleTrack)
   "SDM_VAGUE_TEAM_CLAIM",
@@ -365,10 +369,12 @@ export function scanWorkExperienceFastPass(
   // Rule C: SDR Stack Entered Without Outcome Metric in Scope Header
   if (effectiveTrack === "SDR_BDR") {
     const { sdr } = entry.scopeHeader;
+    const history = quotaPeriodsOf(sdr);
     if (
       scorecardTagsFor(entry.scopeHeader, "SDR_BDR").tools.length > 0 &&
       sdr.sqoOrMeetingAttainmentPct === null &&
-      sdr.pipelineSourcedUsd === null
+      sdr.pipelineSourcedUsd === null &&
+      history.source !== "periods"
     ) {
       findings.push({
         id: `${entry.id}-sdr-stack-no-outcome`,
@@ -379,6 +385,55 @@ export function scanWorkExperienceFastPass(
         title: "Outbound Stack Listed Without Quota or Pipeline Outcome",
         message:
           "Pair your outbound stack fluency with verified SQO/meeting quota attainment (%) or sourced pipeline ($) in the Scope Header.",
+        source: "FAST_PASS",
+      });
+    }
+  }
+
+  // Rule C1: SDR/BDR multi-period quota rows are valid attainment proof. Gentle credibility tip when a
+  // multi-year role lists a single isolated period; duplicate (year, period) rows are flagged.
+  if (effectiveTrack === "SDR_BDR") {
+    const history = quotaPeriodsOf(entry.scopeHeader.sdr);
+    if (history.source === "periods") {
+      const { months, spansMultipleYears } = computeRoleTenureMonths(entry.startDate, entry.endDate, referenceNow);
+      if (spansMultipleYears && history.periods.filter(hasQuotaValue).length === 1) {
+        const only = history.periods.find(hasQuotaValue)!;
+        findings.push({
+          id: `${entry.id}-sdr-single-quota-period-tip`,
+          experienceId: entry.id,
+          fieldTarget: "scopeHeader.sdr.quotaPeriods",
+          ruleCode: "SDR_SINGLE_QUOTA_PERIOD_ON_MULTI_YEAR_ROLE",
+          severity: "CREDIBILITY_TIP",
+          title: `Single Quota Period Listed for ${months}-Month SDR/BDR Tenure`,
+          message:
+            "Credibility Tip: Showing sustained attainment across several periods—including a quarter below 100%—builds more trust than one isolated peak. Carried a monthly quota? Keep Cadence on Monthly and log Q1–Q4 plus the year.",
+          matchedSnippet: quotaPeriodText(only),
+          source: "FAST_PASS",
+        });
+      }
+    }
+    for (const d of history.duplicates) {
+      findings.push({
+        id: `${entry.id}-sdr-duplicate-quota-period-${d.key}`,
+        experienceId: entry.id,
+        fieldTarget: "scopeHeader.sdr.quotaPeriods",
+        ruleCode: "SDR_DUPLICATE_QUOTA_PERIOD",
+        severity: "WARNING",
+        title: `Duplicate Quota Period: ${d.text}`,
+        message: `${d.text} is listed ${d.ids.length} times on this role. Keep one row per (year, period) — duplicates are never verified as tailoring evidence.`,
+        matchedSnippet: d.text,
+        source: "FAST_PASS",
+      });
+    }
+    if (history.legacyShadowed && history.legacy) {
+      findings.push({
+        id: `${entry.id}-sdr-legacy-quota-shadowed`,
+        experienceId: entry.id,
+        fieldTarget: "scopeHeader.sdr.sqoOrMeetingAttainmentPct",
+        ruleCode: "SDR_LEGACY_QUOTA_SHADOWED",
+        severity: "INFO",
+        title: "Single-Period Quota Figure Is Not Shown",
+        message: `The ${history.legacy.attainmentPct}%${history.legacy.periodLabel ? ` (${history.legacy.periodLabel})` : ""} single-period figure stays saved, but the header uses your Quota Periods. Move it into a period row with its year, or clear it.`,
         source: "FAST_PASS",
       });
     }

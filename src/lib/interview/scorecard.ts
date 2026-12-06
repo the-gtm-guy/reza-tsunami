@@ -8,6 +8,7 @@ import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchem
 import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
 import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { belowQuotaPeriods, cadenceWord, quotaPeriodsOf, quotaPeriodText } from "../resume/quotaPeriods.ts";
 import type { ScorecardRow } from "./types.ts";
 
 const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(1))}%`;
@@ -70,10 +71,33 @@ export function csBookPhrase(e: WorkExperienceEntry): string {
 
 export function sdrQuotaPhrase(e: WorkExperienceEntry): string {
   const s = e.scopeHeader.sdr;
+  if (quotaPeriodsOf(s).source === "periods") return sdrPeriodsPhrase(e);
   if (s.sqoOrMeetingAttainmentPct === null) return "";
-  const period = s.attainmentPeriodLabel || (s.attainmentCadence === "ANNUAL" ? "annual" : "quarterly");
+  const period = s.attainmentPeriodLabel || cadenceWord(s.attainmentCadence).toLowerCase();
   const metric = s.quotaMetric || "SQO/meeting";
   return `${pct(s.sqoOrMeetingAttainmentPct)} of my ${period} ${metric} quota`;
+}
+
+/**
+ * Every logged SDR/BDR period, newest first and UNMASKED (private scripts only), each with its own
+ * pipeline when entered: "134% in Q3 2025 ($1.4M pipeline), 97% in Q1 2025". Sub-100% periods stay.
+ * Empty when the role has no period rows.
+ */
+export function sdrPeriodsPhrase(e: WorkExperienceEntry): string {
+  const h = quotaPeriodsOf(e.scopeHeader.sdr);
+  return h.periods
+    .filter((p) => p.attainmentPct !== null || p.pipelineSourced !== null)
+    .map((p) => {
+      const pipe = p.pipelineSourced !== null ? `${formatUsdCompact(p.pipelineSourced)} pipeline` : "";
+      if (p.attainmentPct !== null) return `${pct(p.attainmentPct)} in ${quotaPeriodText(p)}${pipe ? ` (${pipe})` : ""}`;
+      return `${pipe} in ${quotaPeriodText(p)}`;
+    })
+    .join(", ");
+}
+
+/** Logged SDR/BDR periods below 100%, newest first (drives the missed-quarter recovery question). */
+export function belowQuotaSdrPeriods(e: WorkExperienceEntry) {
+  return belowQuotaPeriods(e.scopeHeader.sdr);
 }
 
 export function sdrPipelinePhrase(e: WorkExperienceEntry): string {
@@ -122,6 +146,15 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       add("Tools (role-level)", roleTools);
     } else if (track === "SDR_BDR") {
       const s = h.sdr;
+      const history = quotaPeriodsOf(s);
+      const metricName = `${s.quotaMetric || "SQO/Meeting"} quota attainment`;
+      // Every logged period is a private row, newest first, sub-100% periods included and unmasked.
+      if (history.source === "periods") add("Quota cadence", cadenceWord(history.cadence));
+      for (const p of history.periods) {
+        const when = quotaPeriodText(p);
+        if (p.attainmentPct !== null) add(metricName, pct(p.attainmentPct), when);
+        if (p.pipelineSourced !== null) add("Qualified pipeline sourced", formatUsdCompact(p.pipelineSourced), when);
+      }
       if (s.sqoOrMeetingAttainmentPct !== null) add(`${s.quotaMetric || "SQO/Meeting"} quota attainment`, pct(s.sqoOrMeetingAttainmentPct), s.attainmentPeriodLabel || s.attainmentCadence.toLowerCase());
       if (s.pipelineSourcedUsd !== null) add("Qualified pipeline sourced", formatUsdCompact(s.pipelineSourcedUsd), s.pipelineWindowLabel);
       add("Outbound stack (role-level)", roleTools);
