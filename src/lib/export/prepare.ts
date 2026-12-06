@@ -1,4 +1,5 @@
 import { projectForDownload } from "./privacy.ts";
+import { atsFileBase, fileBaseFor } from "./filename.ts";
 import { ResumeDataSchema, type ResumeData } from "../schema/resumeSchema.ts";
 import { applyEffectiveMasks } from "../resume/mask.ts";
 import { buildResumeBlocks } from "./resumeBlocks.ts";
@@ -17,6 +18,13 @@ export interface ExportRequestBody {
      * chose to download a PDF where they print as "?" (the .docx keeps them).
      */
     acceptPdfCharacterSubstitution?: boolean;
+    /**
+     * "ats" names the download `FirstName-LastName-TargetRole-Resume.<ext>` (ASCII, hyphens).
+     * Omitted = the legacy `First_Last_Resume` name.
+     */
+    filenameStyle?: "ats";
+    /** Target role for the "ats" file name. Only used for naming; never rendered. */
+    targetRole?: string;
   };
 }
 
@@ -32,18 +40,7 @@ export type Prepared =
       preflight?: PreflightIssue[];
     };
 
-/** ASCII file name from the candidate name: strips diacritics, maps ł/ø/đ/ß, drops the rest. */
-export function fileBaseFor(fullName: string): string {
-  const ascii = fullName
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
-    .replace(/[łŁ]/g, (c) => (c === "ł" ? "l" : "L"))
-    .replace(/[øØ]/g, (c) => (c === "ø" ? "o" : "O"))
-    .replace(/[đĐ]/g, (c) => (c === "đ" ? "d" : "D"))
-    .replace(/ß/g, "ss")
-    .replace(/[æÆ]/g, (c) => (c === "æ" ? "ae" : "AE"));
-  return ascii.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "Resume";
-}
+export { fileBaseFor };
 
 /**
  * Validate, minimize, mask, and preflight. Nothing is stored; the request body lives only in
@@ -86,6 +83,12 @@ export function prepareExport(body: ExportRequestBody | null): Prepared {
     ok: true,
     resume,
     warningCount: buildResumeBlocks(resume).warnings.filter((w) => w.severity === "warn").length,
-    fileBase: `${fileBaseFor(resume.contact.fullName)}_Resume`,
+    fileBase:
+      body.options?.filenameStyle === "ats"
+        ? atsFileBase(
+            resume.contact.fullName,
+            typeof body.options.targetRole === "string" ? body.options.targetRole.slice(0, 200) : ""
+          )
+        : `${fileBaseFor(resume.contact.fullName)}_Resume`,
   };
 }

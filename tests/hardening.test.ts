@@ -325,7 +325,10 @@ test("H14. A lone surrogate accepted into a PDF cannot crash the response header
 });
 
 test("H15. Preview page keeps the global mask additive: unchecking it can't clear a per-role flag", () => {
-  const src = fs.readFileSync(new URL("../src/app/preview/page.tsx", import.meta.url), "utf8");
+  // The mask state lives in the page; the download request (moved to Tab 4) must pass it through.
+  const src =
+    fs.readFileSync(new URL("../src/app/preview/page.tsx", import.meta.url), "utf8") +
+    fs.readFileSync(new URL("../src/components/editor/Tab4AtsAuditExport.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("applyEffectiveMasks(resume, maskCurrent)"));
   assert.ok(src.includes("maskCurrentRoles: maskCurrent || undefined"));
   assert.ok(!src.includes("applyMaskToCurrentRoles"), "the destructive helper is no longer wired to the UI toggle");

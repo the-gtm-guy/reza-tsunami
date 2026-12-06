@@ -48,6 +48,9 @@ type Props = {
   resume: ResumeData;
   setResume: Dispatch<SetStateAction<ResumeData>>;
   maskCurrent: boolean;
+  /** Analyzed target, owned by the workspace so Tab 4 (ATS Audit & Export) can read it. */
+  targetProfile?: TargetCompanyProfile | null;
+  onTargetProfile?: (profile: TargetCompanyProfile | null) => void;
 };
 type Batch = { source: Context; result: TailorResult; id: number };
 function roleLabel(role: WorkExperienceEntry, masked: boolean) {
@@ -57,11 +60,19 @@ function roleLabel(role: WorkExperienceEntry, masked: boolean) {
     : "Role (label concealed by mask)";
 }
 
-export function TailorPanel({ resume, setResume, maskCurrent }: Props) {
+export function TailorPanel({
+  resume,
+  setResume,
+  maskCurrent,
+  targetProfile: controlledProfile,
+  onTargetProfile,
+}: Props) {
   const [inputs, setInputs] = useState(emptyTarget);
   const [companyUrl, setCompanyUrl] = useState("");
   const [companyMissionNotes, setCompanyMissionNotes] = useState("");
-  const [targetProfile, setTargetProfile] = useState<TargetCompanyProfile | null>(null);
+  const [localProfile, setLocalProfile] = useState<TargetCompanyProfile | null>(null);
+  const targetProfile = onTargetProfile ? (controlledProfile ?? null) : localProfile;
+  const setTargetProfile = onTargetProfile ?? setLocalProfile;
   const [analyzingTarget, setAnalyzingTarget] = useState(false);
   const [analyzeError, setAnalyzeError] = useState("");
   const target = useMemo<TargetJobInput>(
@@ -264,6 +275,7 @@ export function TailorPanel({ resume, setResume, maskCurrent }: Props) {
   const freshMessages = view?.source === ctx;
   return (
     <details
+      id="tab-2-panel"
       className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
       open
     >

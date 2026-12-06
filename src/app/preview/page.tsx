@@ -11,11 +11,12 @@ import { applyEffectiveMasks, isCurrentRole, isRoleMasked } from "../../lib/resu
 import { buildScopeHeader } from "../../lib/resume/scopeHeader";
 import { buildResumeBlocks, roleTrackFor } from "../../lib/export/resumeBlocks";
 import { preflightResume, type PreflightIssue } from "../../lib/export/preflight";
-import { requestExport, type ExportKind } from "../../lib/export/client";
 import { createBlankResume, isDemoProfile } from "../../lib/resume/profile";
 import { makeSampleResume } from "../../lib/sample/sampleResume";
 import { TEMPLATE_COMPONENTS } from "../../components/templates";
 import { TailorPanel } from "../../components/editor/TailorPanel";
+import { Tab4AtsAuditExport } from "../../components/editor/Tab4AtsAuditExport";
+import type { TargetCompanyProfile } from "../../lib/target/schema";
 import { Tab1MyProfileEditor } from "../../components/editor/Tab1MyProfileEditor";
 
 const TEMPLATE_BLURB: Record<TemplateId, string> = {
@@ -24,15 +25,6 @@ const TEMPLATE_BLURB: Record<TemplateId, string> = {
   CorporateStandard: "Conservative chronological",
   HybridPivot: "Summary + skills first",
 };
-
-function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 /** Where to send focus for a preflight issue (ids live in the Tab 1 editor). */
 function focusTargetId(i: PreflightIssue): string | null {
@@ -95,10 +87,8 @@ export default function PreviewPage() {
 
 function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => void }) {
   const [resume, setResume] = useState<ResumeData>(initial);
-  const [status, setStatus] = useState<string>("");
-  const [busy, setBusy] = useState<ExportKind | null>(null);
-  const [pdfPrompt, setPdfPrompt] = useState<{ characters: string[]; message: string } | null>(null);
-  const [serverIssues, setServerIssues] = useState<PreflightIssue[]>([]);
+  // Analyzed target (Tab 2) is shared with Tab 4 so the audit can score keyword coverage.
+  const [targetProfile, setTargetProfile] = useState<TargetCompanyProfile | null>(null);
 
   // Global "Mask Raw Dollar Quotas" for current roles. It only ADDS masking on top of each
   // role's own flag (set in the editor) — unchecking it never clears a per-role mask.
@@ -120,46 +110,6 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
 
   const setTemplateSettings = (patch: Partial<ResumeData["templateSettings"]>) =>
     setResume((r) => ({ ...r, templateSettings: { ...r.templateSettings, ...patch } }));
-
-  async function onDownload(kind: ExportKind, acceptPdfCharacterSubstitution = false) {
-    setBusy(kind);
-    setStatus("");
-    setServerIssues([]);
-    if (!acceptPdfCharacterSubstitution) setPdfPrompt(null);
-    try {
-      const out = await requestExport(kind, resume, {
-        maskCurrentRoles: maskCurrent || undefined,
-        acceptPdfCharacterSubstitution: acceptPdfCharacterSubstitution || undefined,
-      });
-      switch (out.status) {
-        case "ok":
-          triggerDownload(out.blob, out.filename);
-          setPdfPrompt(null);
-          setStatus(
-            `Downloaded .${kind}` +
-              (out.warnings ? ` — ${out.warnings} warning(s) to review below` : "") +
-              (out.substituted
-                ? ` — ${out.substituted} character(s) were replaced with "?" in this PDF; the .docx keeps them`
-                : "")
-          );
-          break;
-        case "pdf_unencodable":
-          setPdfPrompt({ characters: out.characters, message: out.message });
-          setStatus("PDF not downloaded: some characters cannot be encoded.");
-          break;
-        case "preflight_blocked":
-          setServerIssues(out.issues);
-          setStatus(`Export withheld. ${out.message}`);
-          break;
-        default:
-          setStatus(out.message);
-      }
-    } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Export failed");
-    } finally {
-      setBusy(null);
-    }
-  }
 
   function goTo(issue: PreflightIssue) {
     const id = focusTargetId(issue);
@@ -264,71 +214,10 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
               </span>
             </label>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onDownload("docx")}
-                disabled={busy !== null || !gate.ok}
-                title={gate.ok ? undefined : "Resolve the items under “Fix before exporting” first"}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-              >
-                {busy === "docx" ? "Building…" : "Download .docx"}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDownload("pdf")}
-                disabled={busy !== null || !gate.ok}
-                title={gate.ok ? undefined : "Resolve the items under “Fix before exporting” first"}
-                className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-              >
-                {busy === "pdf" ? "Building…" : "Download .pdf"}
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-slate-600">Your contact details appear below your name in both downloads. They are not sent to the tailoring model.</p>
-            {status && (
-              <p role="status" className="mt-2 text-xs text-slate-600">
-                {status}
-              </p>
-            )}
-            {pdfPrompt && (
-              <div
-                role="alertdialog"
-                data-testid="pdf-unicode-warning"
-                className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-950"
-              >
-                <p className="font-semibold">
-                  This PDF would print{" "}
-                  {pdfPrompt.characters.map((c) => `“${c}”`).join(" ")} as “?”
-                </p>
-                <p className="mt-1">{pdfPrompt.message}</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPdfPrompt(null);
-                      void onDownload("docx");
-                    }}
-                    className="rounded-md bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
-                  >
-                    Download .docx instead (recommended)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void onDownload("pdf", true)}
-                    className="rounded-md border border-red-400 bg-white px-3 py-1.5 font-semibold text-red-900 hover:bg-red-100"
-                  >
-                    Download PDF with “?” replacements
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPdfPrompt(null)}
-                    className="rounded-md px-3 py-1.5 text-red-900 underline"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
+            <p className="mt-3 text-[11px] text-slate-600">
+              Run the real-file ATS audit and download your .docx / .pdf in{" "}
+              <strong>Tab 4 — ATS Audit &amp; Export</strong> below.
+            </p>
           </div>
 
           {!gate.ok && (
@@ -360,12 +249,6 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
               </ul>
             </div>
           )}
-          {gate.ok && serverIssues.length > 0 && (
-            <div className="rounded-xl border border-red-200 bg-white p-4 text-[11px] text-red-950 shadow-sm">
-              The server withheld the export: {serverIssues.map((i) => i.message).join(" ")}
-            </div>
-          )}
-
           {/* What a parser reads, one line per role */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-semibold">What an ATS parser reads (plain text)</h2>
@@ -409,14 +292,27 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
             </div>
           )}
 
-          <details className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" open>
+          <details id="tab-1-panel" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" open>
             <summary className="cursor-pointer text-sm font-semibold">Tab 1 — My Profile editor</summary>
             <div className="mt-3">
               <Tab1MyProfileEditor value={resume} onChange={setResume} />
             </div>
           </details>
 
-          <TailorPanel resume={resume} setResume={setResume} maskCurrent={maskCurrent} />
+          <TailorPanel
+            resume={resume}
+            setResume={setResume}
+            maskCurrent={maskCurrent}
+            targetProfile={targetProfile}
+            onTargetProfile={setTargetProfile}
+          />
+
+          <Tab4AtsAuditExport
+            resume={resume}
+            maskCurrent={maskCurrent}
+            targetProfile={targetProfile}
+            gate={gate}
+          />
         </section>
 
         {/* ------------------------------ live paper ------------------------------ */}

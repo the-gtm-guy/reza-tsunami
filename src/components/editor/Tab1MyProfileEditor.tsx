@@ -278,6 +278,7 @@ export function Tab1MyProfileEditor({
               <label className="block text-xs font-medium text-slate-700">
                 Full Name *
                 <input
+                  id="contact-fullName"
                   type="text"
                   value={value.contact.fullName}
                   onChange={(e) =>
@@ -293,6 +294,7 @@ export function Tab1MyProfileEditor({
               <label className="block text-xs font-medium text-slate-700">
                 Target Role Headline
                 <input
+                  id="contact-targetHeadline"
                   type="text"
                   value={value.targetHeadline}
                   onChange={(e) =>
@@ -305,6 +307,7 @@ export function Tab1MyProfileEditor({
               <label className="block text-xs font-medium text-slate-700">
                 Email *
                 <input
+                  id="contact-email"
                   type="email"
                   value={value.contact.email}
                   onChange={(e) =>
@@ -320,6 +323,7 @@ export function Tab1MyProfileEditor({
               <label className="block text-xs font-medium text-slate-700">
                 City, State
                 <input
+                  id="contact-cityState"
                   type="text"
                   value={value.contact.cityState}
                   onChange={(e) =>
@@ -340,6 +344,7 @@ export function Tab1MyProfileEditor({
                 <label key={key} className="block text-xs font-medium text-slate-700">
                   {label}
                   <input
+                    id={`contact-${key}`}
                     type={type}
                     value={value.contact[key]}
                     onChange={(e) => onChange({ ...value, contact: { ...value.contact, [key]: e.target.value } })}
@@ -436,6 +441,7 @@ export function Tab1MyProfileEditor({
                   <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
                     Role Title *
                     <input
+                      id={`role-title-${exp.id}`}
                       type="text"
                       value={exp.roleTitle}
                       onChange={(e) =>
@@ -452,6 +458,7 @@ export function Tab1MyProfileEditor({
                   <label className="block text-xs font-medium text-slate-700 lg:col-span-2">
                     Company *
                     <input
+                      id={`role-company-${exp.id}`}
                       type="text"
                       value={exp.company}
                       onChange={(e) =>
@@ -468,6 +475,7 @@ export function Tab1MyProfileEditor({
                   <label className="block text-xs font-medium text-slate-700">
                     Start Date (MM/YYYY) *
                     <input
+                      id={`role-start-${exp.id}`}
                       type="text"
                       value={exp.startDate}
                       onChange={(e) =>
@@ -483,6 +491,7 @@ export function Tab1MyProfileEditor({
                   <label className="block text-xs font-medium text-slate-700">
                     End Date (MM/YYYY or Present) *
                     <input
+                      id={`role-end-${exp.id}`}
                       type="text"
                       disabled={exp.isCurrentRole}
                       value={exp.isCurrentRole ? "Present" : exp.endDate}
