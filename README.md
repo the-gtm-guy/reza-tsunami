@@ -1,6 +1,21 @@
-# ATS resume builder — scope headers, verified tailoring and exports
+# reza-tsunami — ATS-Proof Resume & GTM Career Builder
 
-Built on the canonical `ResumeData` schema (v2026.2) from the "GTM Resume Builder Schema and UI" thread.
+Built on the canonical `ResumeData` schema (v2026.2) from the "GTM Resume Builder Schema and UI" thread. Everything runs **in memory** (no database, no file writes, no request-body logging) and works fully with **zero API keys**.
+
+## Architecture at a glance (Tabs 1–6)
+
+One Zod-validated `ResumeData` object drives every tab; each channel gets its own projection, so private material never crosses into a public one.
+
+| Tab | Route | What it does | Channel rule |
+|---|---|---|---|
+| 1 — My Profile | `/api/parse-resume`, `/api/guardrails/commercial-scan` | In-memory .pdf/.docx/.txt import, GTM role tracks, Scope & Attainment Header, guardrail tips | `datesConfirmed`, demo vs. real profile |
+| 2 — Target & Tailor | `/api/analyze-target`, `/api/tailor-resume` | SSRF-safe JD/company analysis; verified XYZ/CAR proposals in an approval diff | Target = prioritization only; contact never sent to a model |
+| 4 — ATS Audit & Export | `/api/ats-audit`, `/api/export-docx`, `/api/export-pdf` | Real-bytes audit (8 checks) and the downloads | Contact block in the body; STAR banned; notes never exported |
+| 5 — LinkedIn Sync | `/api/linkedin-sync` | Buyer-safe Headline/About/Experience/Skills + parity audit | Confidentiality Mode ON for current roles; notes never sent |
+| 6 — STAR Interview Prep | `/api/star-interview-prep` | 60–90 s STAR scripts + **private** brag book (.md / .pdf) | The ONLY reader of `interviewStarNotes` and unmasked numbers; no contact sent |
+| — | `/api/health` | Readiness probe | No secrets / env values |
+
+All `/api/*` responses carry `Cache-Control: no-store` and pass through an in-memory sliding-window rate limiter (see **Production hardening**).
 
 ## Tab 2 — target a job and review verified wording
 
@@ -70,6 +85,55 @@ Download names: `options.filenameStyle: "ats"` (+ optional `options.targetRole`)
 
 **Privacy & exports.** The browser sends a withheld identity (`projectForLinkedIn`) without notes, drafts or `confirmedWin`; the server strips them again and reports `privateFieldsDiscarded`. LinkedIn output lives only in Tab 5 state — it is not part of `ResumeData`, and `.docx` / `.pdf` downloads extract to identical text with or without a sync, even if LinkedIn output is attached to the request (tested).
 
+## Tab 6 — 60–90 second STAR interview prep & private brag book
+
+`POST /api/star-interview-prep` turns the candidate's top **6–8 verified resume lines** into spoken STAR answers. Deterministic, no API key, nothing stored or logged.
+
+**Request** `{ resume, target?, format?: "json" | "md" | "pdf", generatedOn?: "YYYY-MM-DD", options?: { acceptPdfCharacterSubstitution? } }`. The browser (`buildStarPrepRequestBody`) sends the private `interviewStarNotes`, confirmed-win evidence and the full unmasked scorecard — this private flow needs them — but **no contact channel** and no raw drafts (`projectForInterview`); the display name is kept only to title the brag book. Of the analyzed target only title, company name, mission, values, top business problems and keyword tiers are sent (`toInterviewTarget`). The server discards any contact/draft fields that arrive anyway and reports `PRIVATE_FIELDS_DISCARDED`.
+
+**Gate.** Only the evidence gates apply: `DEMO_PROFILE` and `DATES_UNCONFIRMED` return `{ status: "blocked", preflight }` (Jump to Fix) with zero provider calls. STAR prose is welcome here, unlike exports/LinkedIn.
+
+**Each card**
+- **Resume headline** — the exact XYZ/CAR line the recruiter read. Lines that are not export-ready (`[...]` scaffold, STAR prose, > 27 words) are skipped and reported, never "fixed". At most 3 cards per role; fewer than 6 finished lines gives an honest `FEW_VERIFIED_WINS` request, never padding.
+- **Likely behavioral question** from the role track's bank, chosen by the signals in that line (e.g. multi-threaded deal, cycle compression, qualification for AE; outbound signal workflow, pipeline, handoff for SDR; at-risk renewal, expansion, onboarding, scalable playbook for CS; process, cross-functional, data decision for General). Every AE role with a **below-100% year gets the missed-target recovery question**. A matching target business problem is folded into one question; values appear as an angle.
+- **Spoken script (~150–210 words ≈ 60–90 s at 140 wpm)**: Situation 15–20% · Task 10% · Action 50% · Result 20–25%, with live per-part percentages. Sources, in order: the candidate's own STAR notes (verbatim), the private confirmed-win attestation, the resume line split into outcome/approach, and the **unmasked** Tab 1 scorecard with KPI + unit + period (all AE years including the miss; CS NRR always with GRR). One closing sentence ties the result to the target's own stated problem/value/mission when a target exists.
+- **Zero fabrication.** Missing context becomes a highlighted `[Add your real context: …]` blank (trigger, ownership, 3 action steps, measurable result, the missing partner of NRR/GRR). A role-level tool or methodology is never attributed to a win — the candidate is asked whether it applied. Notes that match none of the role's lines are flagged (`NOTES_UNMATCHED`).
+
+**Private brag book.** `format: "md"` returns `First-Last-Private-Interview-Brag-Book.md`, `format: "pdf"` a clean text-layer PDF (base-14, per-glyph metrics, a PRIVATE banner on every page). Both are headed **PRIVATE INTERVIEW BRAG BOOK (DO NOT UPLOAD TO ATS OR PUBLIC LINKEDIN)** and contain the unmasked multi-year scorecard table, the verified win list, every script and honest gaps to prepare for. Generated in memory; the PDF route answers `409 PDF_UNENCODABLE_CHARACTERS` (recommending the .md) instead of printing `?` unless the caller accepts substitution.
+
+**Optional question polish.** With the same `TAILOR_OPENAI_*` + `TAILOR_ZERO_RETENTION=confirmed` attestation, only the likely-question wording may be rephrased. The packet carries the question text, its closed-vocabulary kind and track — never the name, contact channels, notes, resume lines, figures or scripts; the missed-target question is never sent. A rewording that changes a figure, adds a name or changes the sentence shape is discarded. Scripts are always assembled locally.
+
+**Tab 6 UI** (`Tab6StarInterviewPrep.tsx`, `tab-6-panel`): spoken word count + estimated seconds and an on-target / blanks badge per card, 1-click **Copy script**, highlighted blanks, the private scorecard, honest gaps, and **Download Private Brag Book (.md / .pdf)**. Results clear automatically whenever `ResumeData` (including STAR notes) or the target changes.
+
+## Production hardening
+
+- **`GET /api/health`** → `{ status, service, time, uptimeSeconds, checks: { runtime, schema }, features }`. Never returns env values or secrets; exempt from rate limiting (load-balancer probes).
+- **Rate limiting** (`src/middleware.ts`, `src/lib/security/rateLimit.ts`): in-memory sliding window over every `/api/*` route, keyed by the first `X-Forwarded-For` hop / `X-Real-IP` (as set by Vercel, Railway, Fly.io, Render and reverse proxies; `RATE_LIMIT_TRUST_PROXY=false` if exposed directly). Defaults 300 requests / 60 s per client (the whole smoke suite uses ~95). Over the limit → `429 { error, retryAfterSeconds }` with `Retry-After` and `RateLimit-Limit/Remaining/Reset`. State is per process: exact on one container, per-instance on serverless — add your platform's firewall for hard multi-region limits.
+- **Headers** (`next.config.mjs`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a deny-all `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, a framing/base/form/object CSP (no script policy, so hydration is unaffected), HSTS, no `X-Powered-By`; every `/api/*` response also gets `Cache-Control: no-store`, `Pragma: no-cache` and `X-Robots-Tag: noindex`.
+- **Config** — copy `.env.example`. Every variable is optional; with none set, the app runs in deterministic local mode.
+
+## Deploy and bind your custom domain
+
+**Vercel (simplest).**
+1. Import `the-gtm-guy/reza-tsunami` at vercel.com/new. `vercel.json` sets the Next.js framework, `npm ci`, `npm run build` and API function memory/duration; `package.json` `engines` selects Node 24.
+2. Optional: add the variables from `.env.example` under *Settings → Environment Variables* (leave the provider ones empty for local-only mode).
+3. Deploy, then check `https://<project>.vercel.app/api/health`.
+4. *Settings → Domains → Add* `resume.yourdomain.com` (or the apex). At your DNS host create the record Vercel shows — usually `CNAME resume → cname.vercel-dns.com` for a subdomain, or `A @ → 76.76.21.21` for the apex. HTTPS is issued automatically.
+
+**Docker (Railway, Fly.io, Render or any VM).** The multi-stage `Dockerfile` builds on `node:24-slim`, installs runtime deps with `npm ci --omit=dev`, runs as the non-root `node` user, honors `PORT` and has a `HEALTHCHECK` on `/api/health`.
+```
+docker build -t reza-tsunami .
+docker run --rm -p 3000:3000 --env-file .env reza-tsunami     # .env optional
+curl -s http://localhost:3000/api/health
+```
+- **Railway:** New Project → Deploy from GitHub repo (the Dockerfile is detected) → *Settings → Networking → Custom Domain* → add the CNAME it shows at your DNS host.
+- **Fly.io:** `fly launch --no-deploy` (accept the Dockerfile, internal port 3000) → `fly deploy` → `fly certs add resume.yourdomain.com` → add the CNAME/A/AAAA records it prints.
+- **Render:** New → Web Service → repo, runtime *Docker*, health check path `/api/health` → *Settings → Custom Domains* → add the CNAME it shows.
+
+Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (the root redirects there). No storage volume is needed — the app keeps no candidate data.
+
+**Honest testing scope.** Tests and smokes verify real local behavior: generated .docx/.pdf bytes re-extracted with mammoth / WordprocessingML / pdf-parse, HTTP round trips against a production `next start`, and the security headers and rate limiter on that server. They are not a vendor ATS certification, and the Vercel and Docker configs were validated statically (plus a `npm ci --omit=dev` + `next start` run that mirrors the Docker runtime stage), not by deploying to each provider.
+
 ## Layout
 | Path | Role |
 |---|---|
@@ -90,7 +154,12 @@ Download names: `options.filenameStyle: "ats"` (+ optional `options.targetRole`)
 | `src/components/editor/Tab4AtsAuditExport.tsx` | Tab 4 — ATS Audit & Export |
 | `src/lib/linkedin/*` | LinkedIn sync: `generate.ts` (deterministic copy), `confidentiality.ts` (fail-closed scan), `parity.ts` (live parser + 5 checks + Recruiter View), `provider.ts` (optional guarded polish), `service.ts` (`/api/linkedin-sync`), `client.ts` / `privacy.ts` (browser request, local notes check) |
 | `src/components/editor/Tab5LinkedInSync.tsx` | Tab 5 — LinkedIn Sync & Recruiter Parity (`tab-5-panel`) |
-| `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 / 5 panels |
+| `src/lib/interview/*` | Tab 6: `generate.ts` (win selection + STAR composition), `questions.ts` (track question banks), `scorecard.ts` (unmasked KPI/unit/period), `bragBook.ts` / `bragBookPdf.ts`, `provider.ts` (optional guarded question polish), `privacy.ts`, `service.ts` (`/api/star-interview-prep`), `client.ts` |
+| `src/components/editor/Tab6StarInterviewPrep.tsx` | Tab 6 — STAR Interview Prep & Private Brag Book (`tab-6-panel`) |
+| `src/middleware.ts`, `src/lib/security/*` | `/api/*` rate limiting + no-store; `/api/health` |
+| `next.config.mjs` | Site-wide security headers, `serverExternalPackages` |
+| `Dockerfile`, `.dockerignore`, `vercel.json`, `.env.example` | Deployment |
+| `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 / 5 / 6 panels |
 | `src/lib/schema/resumeSchema.ts` | Canonical schema + additive fields (see below) |
 
 ## Changes to the canonical schema (all additive / defaulted)
@@ -128,10 +197,11 @@ GENERAL track: `Scope: <segment> (<stakeholders>) | Metrics: <KPI summary> · <t
 ```
 npm ci           # zod MUST stay on v3 (canonical schema uses errorMap); TypeScript must be ^6 for Next 15
 npm test         # formatter, mask, preflight, privacy, PDF gate, and a 4-template × 2-format × 5-scenario matrix re-extracted with mammoth/WordprocessingML, pdf-parse and poppler
-npm run build && npx next start -p 3100
+npm run build && npm start -- -p 3100
 node scripts/e2e-http.ts   # hits both real routes and re-extracts the downloaded bytes
 node scripts/e2e-audit-http.ts   # /api/ats-audit across 4 templates x masked/unmasked, parity with the downloads
 node scripts/e2e-linkedin-http.ts   # /api/linkedin-sync masked/unmasked + live parity + demo gate; 8 downloads unaffected
+node scripts/e2e-interview-deploy-http.ts   # Tab 6 cards + .md/.pdf brag book, notes isolation on 6 routes, /api/health, headers, no-store, 429
 node scripts/export-samples.ts samples   # 4 templates x masked/full x docx/pdf
 ```
 
