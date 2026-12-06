@@ -6,6 +6,7 @@ import type {
   RoleTrack,
   WorkExperienceEntry,
 } from "../schema/resumeSchema";
+import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 
 // ---------------------------------------------------------------------------
 // 1. Guardrail Finding Schema & Types
@@ -21,6 +22,15 @@ export const GuardrailRuleCodeSchema = z.enum([
   "CS_NRR_WITHOUT_GRR",
   "SDR_MISSING_OUTCOME_SCORECARD",
   "BULLET_STAR_PROSE_OR_LENGTH",
+  // 2026.2 tracks — each role is audited against ITS OWN scorecard (roleTrackOverride ?? roleTrack)
+  "SDM_VAGUE_TEAM_CLAIM",
+  "SDM_MISSING_TEAM_SCORECARD",
+  "ENABLEMENT_VAGUE_PROGRAM_CLAIM",
+  "ENABLEMENT_MISSING_IMPACT_SCORECARD",
+  "REVOPS_VAGUE_SYSTEMS_CLAIM",
+  "REVOPS_MISSING_IMPACT_SCORECARD",
+  "SALES_OPS_VAGUE_REPORTING_CLAIM",
+  "SALES_OPS_MISSING_IMPACT_SCORECARD",
 ]);
 export type GuardrailRuleCode = z.infer<typeof GuardrailRuleCodeSchema>;
 
@@ -112,6 +122,56 @@ const ACTIVITY_AND_FLUFF_PATTERNS: ActivityPatternRule[] = [
 const GENERAL_DOMAIN_ANCHOR_REGEX =
   /\b(?:cycle time|lead time|turnaround|latency|uptime|sla|throughput|defects?|error rate|incidents?|backlog|resolution time|on-time|accuracy|utilization|cost|savings?|hours|days|minutes|ms)\b/i;
 
+/**
+ * 2026.2 tracks: the outcome words that anchor a bullet for THAT role's own scorecard. A Sales
+ * Development Manager is anchored by team attainment, reps at quota or ramp — never asked for an
+ * individual SDR's SQO number — and ops roles by forecast accuracy, conversion, velocity or SLA.
+ */
+const TRACK_PROOF_ANCHOR: Partial<Record<RoleTrack, RegExp>> = {
+  SALES_DEVELOPMENT_MANAGER:
+    /\b(?:team (?:quota|attainment|pipeline)|attainment|quota|reps? (?:at|hitting|above|to) quota|% of (?:the )?(?:team|reps)|ramp(?:ed|ing| time)?|pipeline|sqos?|conversion|promot(?:ed|ions?))\b/i,
+  SALES_ENABLEMENT:
+    /\b(?:ramp(?:ed|ing| time)?|time[- ]to[- ](?:first|productivity)|certif(?:ied|ication)|adoption|adopted|win[- ]?rate|quota|attainment|pipeline|conversion|deal size|cycle)\b/i,
+  REVOPS:
+    /\b(?:conversion|forecast (?:accuracy|variance)|forecast(?:ing)? within|velocity|cycle (?:time|length)|sales cycle|hours? (?:saved|per week)|efficien(?:cy|t)|speed[- ]to[- ]lead|routing time|win[- ]?rate|pipeline|attribution accuracy|data (?:accuracy|completeness))\b/i,
+  SALES_OPS_MANAGEMENT:
+    /\b(?:forecast (?:accuracy|variance)|forecast(?:ing)? within|sla|turnaround|approval time|cycle time|quota (?:attainment|coverage)|attainment|comp(?:ensation)? (?:accuracy|disputes?|payout)|territory (?:coverage|balance)|capacity|hours? (?:saved|per week)|efficien(?:cy|t))\b/i,
+};
+
+/** Vague duty claims per new track (only flagged when the bullet carries no proof anchor). */
+const TRACK_VAGUE_CLAIM: Partial<
+  Record<RoleTrack, { regex: RegExp; code: GuardrailRuleCode; title: string; proof: string }>
+> = {
+  SALES_DEVELOPMENT_MANAGER: {
+    regex:
+      /\b(?:managed|led|oversaw|supervised|ran|coached|mentored|built|grew|hired)\s+(?:a\s+|the\s+)?(?:team\s+of\s+)?(?:\d+\s+)?(?:(?:high[- ]performing|outbound|inbound|global)\s+)?(?:sdrs?|bdrs?|xdrs?|sales development (?:reps?|representatives?|team)|business development reps?|reps?|team)\b/i,
+    code: "SDM_VAGUE_TEAM_CLAIM",
+    title: "Vague 'Managed SDRs' Claim Without Team Proof",
+    proof: "team quota attainment %, team pipeline sourced, % of reps at quota, or ramp time",
+  },
+  SALES_ENABLEMENT: {
+    regex:
+      /\b(?:created|built|developed|designed|delivered|ran|led|launched|wrote|produced)\s+(?:new\s+|the\s+|a\s+)?(?:sales\s+)?(?:training|trainings|decks?|content|onboarding(?: program| curriculum)?|curricul(?:um|a)|playbooks?|enablement (?:program|content|materials?)|workshops?|sessions?|materials?)\b/i,
+    code: "ENABLEMENT_VAGUE_PROGRAM_CLAIM",
+    title: "Vague 'Created Training / Decks' Claim Without Impact",
+    proof: "ramp-time reduction, certification/adoption %, or win-rate/pipeline impact",
+  },
+  REVOPS: {
+    regex:
+      /\b(?:administered|managed|maintained|supported|owned|configured|handled)\s+(?:the\s+)?(?:company'?s?\s+)?(?:salesforce|hubspot|crm|tech stack|gtm (?:systems|stack)|systems|tools|dashboards?|reports?)\b/i,
+    code: "REVOPS_VAGUE_SYSTEMS_CLAIM",
+    title: "Vague 'Administered Salesforce' Claim Without Impact",
+    proof: "conversion lift, forecast accuracy, pipeline velocity, or efficiency impact",
+  },
+  SALES_OPS_MANAGEMENT: {
+    regex:
+      /\b(?:built|created|ran|produced|maintained|managed|handled|owned|supported)\s+(?:weekly\s+|monthly\s+|the\s+)?(?:sales\s+)?(?:reports?|reporting|dashboards?|ops|operations|deal desk|comp(?:ensation)? plans?|territor(?:y|ies)(?: plans?)?|forecasts?)\b/i,
+    code: "SALES_OPS_VAGUE_REPORTING_CLAIM",
+    title: "Vague 'Built Reports / Managed Ops' Claim Without Impact",
+    proof: "forecast accuracy, Deal Desk SLA turnaround, or planning/comp impact",
+  },
+};
+
 // ---------------------------------------------------------------------------
 // 3. Date Tenure Helper (Strict MM/YYYY -> Months)
 // ---------------------------------------------------------------------------
@@ -159,10 +219,85 @@ function buildTrackAnchorScaffold(track: RoleTrack): string {
       return "Closed [YOUR CLOSED-WON $] in net-new ARR ([YOUR %] of quota) across [DEAL COUNT / SEGMENT] by [SPECIFIC SALES MOTION].";
     case "CUSTOMER_SUCCESS":
       return "Sustained [YOUR GRR %] GRR and [YOUR NRR %] NRR across a [YOUR BOOK ARR $] portfolio by [PLAYBOOK / INTERVENTION].";
+    case "SALES_DEVELOPMENT_MANAGER":
+      return "Led [TEAM SIZE] reps to [YOUR TEAM ATTAINMENT %] of team quota ([YOUR % OF REPS AT QUOTA] at quota) by [COACHING / PLAYBOOK / RAMP PROGRAM].";
+    case "SALES_ENABLEMENT":
+      return "Cut new-hire ramp from [YOUR BEFORE] to [YOUR AFTER] ([YOUR CERTIFICATION %] certified) by launching [SPECIFIC PROGRAM / PLAYBOOK].";
+    case "REVOPS":
+      return "Lifted [FUNNEL STAGE] conversion [YOUR LIFT %] and forecast accuracy to [YOUR ACCURACY %] by rebuilding [SPECIFIC SYSTEM / WORKFLOW].";
+    case "SALES_OPS_MANAGEMENT":
+      return "Held forecast accuracy at [YOUR ACCURACY %] and cut Deal Desk turnaround to [YOUR SLA] by redesigning [PLANNING / COMP / APPROVAL PROCESS].";
     case "GENERAL":
     default:
       return "Delivered [YOUR MEASURABLE BUSINESS OUTCOME] ([YOUR % OR $ IMPACT]) by executing [SPECIFIC SYSTEM OR ACTION].";
   }
+}
+
+/** New-track scorecard with role-level tags/size entered but no outcome figure at all. */
+function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): GuardrailFinding | null {
+  const h = entry.scopeHeader;
+  const tip = (code: GuardrailRuleCode, field: string, title: string, message: string): GuardrailFinding => ({
+    id: `${entry.id}-${code.toLowerCase()}`,
+    experienceId: entry.id,
+    fieldTarget: field,
+    ruleCode: code,
+    severity: "CREDIBILITY_TIP",
+    title,
+    message,
+    source: "FAST_PASS",
+  });
+  if (track === "SALES_DEVELOPMENT_MANAGER") {
+    const s = sdmOf(h);
+    const context = s.teamSize !== null || s.programsAndCoaching.length > 0 || s.tools.length > 0;
+    const outcome =
+      s.teamQuotaAttainmentPct !== null || s.pctRepsAtQuota !== null || s.teamPipelineSourced !== null ||
+      s.avgRampTime.trim() !== "" || s.sqoConversionRate !== null;
+    if (context && !outcome) {
+      return tip(
+        "SDM_MISSING_TEAM_SCORECARD",
+        "scopeHeader.sdm.teamQuotaAttainmentPct",
+        "Team Listed Without a Team Outcome",
+        "Pair your team size, programs and stack with one verified team result: team quota attainment %, % of reps at quota, team pipeline sourced, ramp time or SQO conversion. Leave any you did not track blank."
+      );
+    }
+  } else if (track === "SALES_ENABLEMENT") {
+    const s = enablementOf(h);
+    const context = s.supportedOrgSize.trim() !== "" || s.programsBuilt.length > 0 || s.tools.length > 0;
+    const outcome = s.rampTimeReduction.trim() !== "" || s.adoptionOrCertificationPct !== null || s.winRateOrQuotaLift.trim() !== "";
+    if (context && !outcome) {
+      return tip(
+        "ENABLEMENT_MISSING_IMPACT_SCORECARD",
+        "scopeHeader.enablement.rampTimeReduction",
+        "Programs Listed Without Ramp, Adoption or Win-Rate Impact",
+        "Add one verified impact for the programs you built: ramp-time reduction, adoption/certification %, or win-rate/quota lift."
+      );
+    }
+  } else if (track === "REVOPS") {
+    const s = revopsOf(h);
+    const context = s.orgOrRevenueScale.trim() !== "" || s.coreRemit.length > 0 || s.tools.length > 0;
+    const outcome = s.forecastAccuracyPct !== null || s.funnelConversionLift.trim() !== "" || s.cycleOrEfficiencyGain.trim() !== "";
+    if (context && !outcome) {
+      return tip(
+        "REVOPS_MISSING_IMPACT_SCORECARD",
+        "scopeHeader.revops.forecastAccuracyPct",
+        "Systems Listed Without Forecast, Conversion or Velocity Impact",
+        "Add one verified result of the systems you owned: forecast accuracy %, funnel conversion lift, or a cycle/efficiency gain."
+      );
+    }
+  } else if (track === "SALES_OPS_MANAGEMENT") {
+    const s = salesOpsOf(h);
+    const context = s.teamOrOrgSupported.trim() !== "" || s.territoryQuotaScope.trim() !== "" || s.coreRemit.length > 0 || s.tools.length > 0;
+    const outcome = s.forecastAccuracyPct !== null || s.dealDeskSlaTurnaround.trim() !== "";
+    if (context && !outcome) {
+      return tip(
+        "SALES_OPS_MISSING_IMPACT_SCORECARD",
+        "scopeHeader.salesOps.forecastAccuracyPct",
+        "Ops Remit Listed Without Forecast or Deal Desk Impact",
+        "Add one verified result: forecast accuracy % or Deal Desk SLA turnaround. Planning scope alone shows remit, not impact."
+      );
+    }
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -248,14 +383,41 @@ export function scanWorkExperienceFastPass(
     }
   }
 
+  // Rule C2 (2026.2 tracks): role-level context entered without any outcome on THIS role's scorecard
+  const missing = missingImpactFinding(entry, effectiveTrack);
+  if (missing) findings.push(missing);
+
   // Rule D: Scan Scope Summary + Every Bullet for Unanchored Activity Claims, Fluff & STAR Leakage
+  const trackAnchor = TRACK_PROOF_ANCHOR[effectiveTrack];
+  const vagueRule = TRACK_VAGUE_CLAIM[effectiveTrack];
   entry.bullets.forEach((bullet, index) => {
     const textToInspect = (bullet.finalBullet || bullet.rawText).trim();
     if (!textToInspect) return;
 
     const hasCommercialOutcome =
       COMMERCIAL_OUTCOME_ANCHOR_REGEX.test(textToInspect) ||
-      (effectiveTrack === "GENERAL" && GENERAL_DOMAIN_ANCHOR_REGEX.test(textToInspect));
+      (effectiveTrack === "GENERAL" && GENERAL_DOMAIN_ANCHOR_REGEX.test(textToInspect)) ||
+      (!!trackAnchor && trackAnchor.test(textToInspect));
+
+    // Rule E (2026.2 tracks): vague duty claim with no proof for THIS role's own scorecard.
+    if (vagueRule && !(trackAnchor && trackAnchor.test(textToInspect))) {
+      const vague = vagueRule.regex.exec(textToInspect);
+      if (vague) {
+        findings.push({
+          id: `${entry.id}-bullet-${index}-${vagueRule.code.toLowerCase()}`,
+          experienceId: entry.id,
+          bulletIndex: index,
+          fieldTarget: `bullets.${index}.finalBullet`,
+          ruleCode: vagueRule.code,
+          severity: "WARNING",
+          title: vagueRule.title,
+          message: `"${vague[0]}" describes the remit, not the result. Anchor it to ${vagueRule.proof} — use only figures you actually tracked.`,
+          matchedSnippet: vague[0],
+          anchorPromptScaffold: buildTrackAnchorScaffold(effectiveTrack),
+          source: "FAST_PASS",
+        });
+      }
+    }
 
     for (const pattern of ACTIVITY_AND_FLUFF_PATTERNS) {
       const match = pattern.regex.exec(textToInspect);

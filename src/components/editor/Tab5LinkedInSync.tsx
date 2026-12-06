@@ -266,6 +266,17 @@ export function Tab5LinkedInSync({ resume, maskCurrent, targetProfile }: Props) 
               </ul>
             )}
 
+            {ok.pivot && (
+              <div data-testid="linkedin-pivot" className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-950">
+                <p className="font-semibold">Transferable Pivot Mode · {ok.pivot.targetLabel}</p>
+                <p className="mt-1">
+                  Headline and About are framed toward {ok.pivot.targetLabel} using only capabilities your resume verifies
+                  {ok.pivot.themes.length ? ` (${ok.pivot.themes.join(" · ")})` : ""}. Every job title, company and date below
+                  stays identical to your resume for Workday / Greenhouse parity.
+                </p>
+              </div>
+            )}
+
             {/* Headline */}
             <section aria-label="Headline" className="rounded-xl border border-slate-200 p-3">
               <div className="flex items-center gap-2">

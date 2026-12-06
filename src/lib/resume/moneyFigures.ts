@@ -181,3 +181,61 @@ export function findMaskLeakFigures(text: string): string[] {
   const t = normalizeForDetection(text);
   return finish([...baseHits(t), ...magnitudeHits(t), ...largeNumberHits(t), ...scaleCueHits(t)]);
 }
+
+// ---------------------------------------------------------------------------
+// Fail-closed clause filter for free-text scorecard fields (new 2026.2 tracks)
+// ---------------------------------------------------------------------------
+
+/**
+ * Separators between independent facts inside one free-text scorecard field, e.g.
+ * "$40M ARR · 120 GTM headcount", "$120M quota, 14 territories", "$120M quota across 14
+ * territories", "65 AEs & $8M plan".
+ * A comma only separates when followed by a space and NOT by a digit group (so "$2,450,000"
+ * stays one token).
+ */
+const CLAUSE_SEPARATOR = /(\s*(?:[·•|;]|\s\/\s|,\s(?!\d{3}\b))\s*|\s+(?:and|&|with|plus|across|for|covering|spanning)\s+)/i;
+
+export interface StrippedClauses {
+  /** The text with every money-bearing clause removed (original separators kept). */
+  kept: string;
+  /** The clauses that were withheld because they show (or may show) a raw money figure. */
+  removed: string[];
+}
+
+/**
+ * Masked rendering of a free-text scorecard field ("Org / revenue scale", "Territory & quota
+ * scope", "Team or org supported", …). Uses the fail-closed `findMaskLeakFigures` layer:
+ *  - a field with no hit is returned unchanged;
+ *  - otherwise it is split into clauses and every clause with a hit is dropped
+ *    ("$40M ARR · 120 GTM headcount" -> "120 GTM headcount");
+ *  - if what is left still shows a figure (no clean split was possible), the whole field is
+ *    withheld. Nothing is ever rewritten into a different number or band.
+ * Pure: the caller's private source text is never modified.
+ */
+export function stripMoneyClauses(text: string): StrippedClauses {
+  const raw = (text ?? "").trim();
+  if (!raw) return { kept: "", removed: [] };
+  if (findMaskLeakFigures(raw).length === 0) return { kept: raw, removed: [] };
+  const pieces = raw.split(CLAUSE_SEPARATOR);
+  const removed: string[] = [];
+  const keptParts: string[] = [];
+  let pendingSep = "";
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i];
+    if (i % 2 === 1) {
+      pendingSep = piece;
+      continue;
+    }
+    const clause = piece.trim();
+    if (!clause) continue;
+    if (findMaskLeakFigures(clause).length > 0) {
+      removed.push(clause);
+    } else {
+      keptParts.push(keptParts.length ? `${pendingSep}${clause}` : clause);
+    }
+    pendingSep = "";
+  }
+  const kept = keptParts.join("").trim();
+  if (kept && findMaskLeakFigures(kept).length > 0) return { kept: "", removed: [raw] };
+  return { kept, removed };
+}

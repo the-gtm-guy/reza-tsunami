@@ -19,6 +19,7 @@ import { TailorPanel } from "../../components/editor/TailorPanel";
 import { Tab4AtsAuditExport } from "../../components/editor/Tab4AtsAuditExport";
 import { Tab5LinkedInSync } from "../../components/editor/Tab5LinkedInSync";
 import { Tab6StarInterviewPrep } from "../../components/editor/Tab6StarInterviewPrep";
+import { PivotRecommendation } from "../../components/editor/PivotRecommendation";
 import type { TargetCompanyProfile } from "../../lib/target/schema";
 import { Tab1MyProfileEditor } from "../../components/editor/Tab1MyProfileEditor";
 import { PaperPreview } from "../../components/editor/PaperPreview";
@@ -308,6 +309,12 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
             <details id="tab-3-panel" data-testid="tab3" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" open>
               <summary className="cursor-pointer text-sm font-bold">Tab 3 — Design &amp; template</summary>
               <div className="mt-3">
+                <PivotRecommendation
+                  resume={resume}
+                  context="design"
+                  className="mb-3"
+                  onUseHybridPivot={() => setTemplateSettings({ templateId: "HybridPivot" })}
+                />
                 <h2 className="text-sm font-semibold">Template</h2>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {TEMPLATE_IDS.map((id) => {

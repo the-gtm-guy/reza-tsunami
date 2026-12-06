@@ -4,6 +4,7 @@ import {
   ResumeDataSchema,
   type ResumeData,
   type ResumeBulletFramework,
+  type RoleTrack,
 } from "../schema/resumeSchema.ts";
 import type { TargetCompanyProfile } from "../target/schema.ts";
 
@@ -54,12 +55,30 @@ export interface TailorProposal {
   badge: "Outcome Front-Loaded" | "Qualitative CAR" | null;
   words: number;
   lines: number;
+  /**
+   * Transferable Pivot Mode only: target-track capabilities this exact verified wording shows
+   * (closed vocabulary, e.g. "Onboarding ramp-time cuts"). Framing for the reviewer — never new
+   * evidence. Absent when the role's own scorecard already matches the Target Role Track.
+   */
+  transferable?: string[];
+}
+export interface TailorPivot {
+  targetTrack: RoleTrack;
+  targetLabel: string;
+  mostRecentTrack: RoleTrack | null;
+  noPriorRoleInTarget: boolean;
+  bridges: { roleId: string; from: RoleTrack; to: RoleTrack; label: string }[];
+  recommendedTemplate: "HybridPivot";
+  /** Target-track themes the candidate's own history verifiably shows. */
+  verifiedThemes: { id: string; label: string; roleIds: string[] }[];
 }
 export interface TailorResult {
   proposals: TailorProposal[];
   honestGaps: string[];
   evidenceRequests: { roleId: string; bulletId?: string; message: string }[];
   mode: "local" | "model" | "verify";
+  /** Present only when the Target Role Track differs from the most recent role's scorecard. */
+  pivot?: TailorPivot;
 }
 
 /** Allowlist before transit. Contact is required by the canonical schema, not by the
@@ -108,7 +127,7 @@ export function projectForTailoring(r: ResumeData): ResumeData {
 }
 /** Bump when verification, token semantics, or the meaning of target tiers changes.
  * A receipt is ephemeral: do not log it, persist it, or use it as a cache key. */
-export const TAILOR_RULES_VERSION = "2026-12-05.2";
+export const TAILOR_RULES_VERSION = "2026-12-06.1";
 const digest = async (s: string) =>
   Array.from(
     new Uint8Array(

@@ -31,40 +31,17 @@ import { confirmRoleDates, patchRoleDates } from "../../lib/resume/dates";
 import type { ImportedDateWarning } from "../../lib/import/resumeParser";
 import { CommercialGuardrailPanel } from "./CommercialGuardrailPanel";
 import { ResumeImportCard } from "./ResumeImportCard";
+import { NewTrackScorecardFields, isNewTrack } from "./NewTrackScorecardFields";
+import {
+  ROLE_TRACK_META,
+  retargetResume,
+  scorecardSuggestionFor,
+  setRoleScorecard,
+} from "../../lib/resume/roleTracks";
+import { bridgeLabel } from "../../lib/resume/pivot";
 
-// ---------------------------------------------------------------------------
-// Role Track Metadata (2026–2027 Scorecard-First Standard)
-// ---------------------------------------------------------------------------
-
-const ROLE_TRACK_META: Record<
-  RoleTrack,
-  { label: string; badge: string; description: string }
-> = {
-  SDR_BDR: {
-    label: "SDR / BDR",
-    badge: "Pipeline & SQO Scorecard",
-    description:
-      "Highlights quarterly/annual SQO or meeting attainment (%), sourced pipeline ($), and modern outbound enrichment/sequencing stack.",
-  },
-  ACCOUNT_EXECUTIVE: {
-    label: "Account Executive",
-    badge: "Multi-Year Quota Scorecard",
-    description:
-      "Highlights multi-year attainment honesty, ACV, cycle length, win rate, stack rank/Club, and deal execution methodologies.",
-  },
-  CUSTOMER_SUCCESS: {
-    label: "Customer Success / AM",
-    badge: "Paired NRR + GRR Scorecard",
-    description:
-      "Highlights ARR book size, account load, paired NRR + GRR churn control, expansion ARR, and scalable CS playbooks.",
-  },
-  GENERAL: {
-    label: "General / Cross-Functional",
-    badge: "Scope & Impact Header",
-    description:
-      "Clean scope header (segment, stakeholders, operational remit) paired with front-loaded Google XYZ and CAR bullets.",
-  },
-};
+// Role track labels, badges and descriptions live in lib/resume/roleTracks.ts (ROLE_TRACK_META)
+// so the editor, tailoring, LinkedIn sync and STAR prep name all 8 tracks identically.
 
 export interface Tab1MyProfileEditorProps {
   value: ResumeData;
@@ -99,6 +76,8 @@ export function Tab1MyProfileEditor({
   const [importedDateWarnings, setImportedDateWarnings] = useState<
     Record<string, ImportedDateWarning>
   >({});
+  // Title -> scorecard chips the user declined, keyed by role id + title + suggested track.
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<Record<string, boolean>>({});
 
   // Real-time deterministic Fast-Pass Guardrail Scan (<2ms)
   const scanResult = useMemo(
@@ -181,7 +160,9 @@ export function Tab1MyProfileEditor({
       ...value,
       workExperience: [
         ...value.workExperience,
-        createEmptyWorkExperience(nextId),
+        // A new role starts on the Target Role Track's scorecard, set EXPLICITLY so changing the
+        // target later never changes it. The title chip suggests a better fit once a title is typed.
+        { ...createEmptyWorkExperience(nextId), roleTrackOverride: value.roleTrack },
       ],
     });
   };
@@ -200,7 +181,7 @@ export function Tab1MyProfileEditor({
         onFocusRoleDates={(roleId) => handleFocusField(`dates-confirm-${roleId}`)}
       />
 
-      {/* 1. Top-of-Tab-1 GTM Role Track Selector */}
+      {/* 1. Top-of-Tab-1 GTM Target Role Track Selector (the role being applied for) */}
       <section
         aria-labelledby="role-track-heading"
         className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
@@ -214,15 +195,25 @@ export function Tab1MyProfileEditor({
               id="role-track-heading"
               className="mt-0.5 text-lg font-bold text-slate-900"
             >
-              Select Target Role Track
+              Target Role Track (The Role You Are Applying For)
             </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600" id="role-track-helper">
+              Pick the role you want next—even if you haven&apos;t held that exact title yet. Each past
+              job below keeps its own real scorecard so mixed career histories stay accurate.
+            </p>
           </div>
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
             100% Single-Column ATS Locked · Zero STAR on Resumes
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+        <div
+          role="radiogroup"
+          aria-labelledby="role-track-heading"
+          aria-describedby="role-track-helper"
+          data-testid="target-track-grid"
+          className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+        >
           {ROLE_TRACKS.map((track) => {
             const meta = ROLE_TRACK_META[track];
             const isSelected = value.roleTrack === track;
@@ -232,34 +223,30 @@ export function Tab1MyProfileEditor({
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                onClick={() => onChange({ ...value, roleTrack: track })}
-                className={`flex min-w-0 flex-col justify-between rounded-lg border p-3.5 text-left transition ${
+                data-track={track}
+                // Changing the target never changes a past job's scorecard (see retargetResume).
+                onClick={() => onChange(retargetResume(value, track))}
+                className={`flex min-w-0 flex-col rounded-lg border p-3.5 text-left transition ${
                   isSelected
                     ? "border-slate-900 bg-slate-900 text-white shadow-sm"
                     : "border-slate-200 bg-slate-50/60 text-slate-900 hover:border-slate-300 hover:bg-white"
                 }`}
               >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <span className="min-w-0 text-sm font-bold">{meta.label}</span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                        isSelected
-                          ? "bg-white/15 text-white"
-                          : "bg-slate-200/80 text-slate-700"
-                      }`}
-                    >
-                      {meta.badge}
-                    </span>
-                  </div>
-                  <p
-                    className={`mt-2 text-xs leading-relaxed ${
-                      isSelected ? "text-slate-200" : "text-slate-600"
-                    }`}
-                  >
-                    {meta.description}
-                  </p>
-                </div>
+                <span className="min-w-0 break-words text-sm font-bold">{meta.label}</span>
+                <span
+                  className={`mt-1 min-w-0 break-words text-[11px] font-semibold leading-snug ${
+                    isSelected ? "text-slate-200" : "text-slate-600"
+                  }`}
+                >
+                  {meta.badge}
+                </span>
+                <span
+                  className={`mt-2 min-w-0 break-words text-xs leading-relaxed ${
+                    isSelected ? "text-slate-300" : "text-slate-500"
+                  }`}
+                >
+                  {meta.description}
+                </span>
               </button>
             );
           })}
@@ -390,6 +377,12 @@ export function Tab1MyProfileEditor({
 
           {value.workExperience.map((exp, expIdx) => {
             const effectiveTrack = exp.roleTrackOverride ?? value.roleTrack;
+            const isBridge = effectiveTrack !== value.roleTrack;
+            const suggestion = scorecardSuggestionFor(value, exp);
+            const suggestionKey = suggestion
+              ? `${exp.id}::${exp.roleTitle.trim().toLowerCase()}::${suggestion.track}`
+              : "";
+            const showSuggestion = !!suggestion && !dismissedSuggestions[suggestionKey];
             const previewHeaderLines = formatScopeHeaderLines(
               exp.scopeHeader,
               effectiveTrack
@@ -407,7 +400,7 @@ export function Tab1MyProfileEditor({
                 key={exp.id}
                 className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
               >
-                {/* Role Metadata Row */}
+                {/* Role Metadata Row: this job's OWN scorecard, independent of the Target Role Track */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="shrink-0 rounded bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
@@ -419,33 +412,45 @@ export function Tab1MyProfileEditor({
                         {ROLE_TRACK_META[effectiveTrack].label}
                       </strong>
                     </span>
+                    {isBridge && (
+                      <span
+                        data-testid={`pivot-badge-${exp.id}`}
+                        title="Transferable Pivot Mode: this job's real scorecard differs from the role you are applying for. Tailoring, LinkedIn and STAR prep frame its verified wins as transferable proof — the title is never changed."
+                        className="min-w-0 break-words rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-900"
+                      >
+                        Transferable Pivot Mode · {bridgeLabel(effectiveTrack, value.roleTrack)}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <label className="text-[11px] font-medium text-slate-600">
-                      Role Track Override:
-                      <select
-                        value={exp.roleTrackOverride ?? ""}
-                        onChange={(e) =>
-                          updateExperience(exp.id, (curr) => ({
-                            ...curr,
-                            roleTrackOverride: e.target.value
-                              ? (e.target.value as RoleTrack)
-                              : undefined,
-                          }))
-                        }
-                        className="ml-1.5 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
-                      >
-                        <option value="">
-                          Follow Tab 1 ({ROLE_TRACK_META[value.roleTrack].label})
-                        </option>
-                        {ROLE_TRACKS.map((t) => (
-                          <option key={t} value={t}>
-                            {ROLE_TRACK_META[t].label}
-                          </option>
-                        ))}
-                      </select>
+                    <label
+                      htmlFor={`role-scorecard-${exp.id}`}
+                      className="text-[11px] font-medium text-slate-600"
+                    >
+                      This Role&apos;s Scorecard Type (What You Actually Did Here)
                     </label>
+                    <select
+                      id={`role-scorecard-${exp.id}`}
+                      value={effectiveTrack}
+                      onChange={(e) =>
+                        updateExperience(exp.id, (curr) =>
+                          setRoleScorecard(curr, e.target.value as RoleTrack)
+                        )
+                      }
+                      className="min-w-0 max-w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+                    >
+                      {ROLE_TRACKS.map((t) => (
+                        <option key={t} value={t}>
+                          {ROLE_TRACK_META[t].label}
+                        </option>
+                      ))}
+                    </select>
+                    {!exp.roleTrackOverride && (
+                      <span className="text-[11px] text-slate-500">
+                        (matches your Target Role Track until you pick one)
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -486,6 +491,40 @@ export function Tab1MyProfileEditor({
                     />
                   </label>
                 </div>
+
+                {showSuggestion && suggestion && (
+                  <div
+                    role="status"
+                    data-testid={`scorecard-suggestion-${exp.id}`}
+                    className="flex flex-wrap items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950"
+                  >
+                    <span className="min-w-0 flex-1 basis-56 break-words">
+                      Title looks like <strong>{suggestion.label}</strong> — switch this role&apos;s scorecard?
+                      <span className="block text-[11px] text-sky-900/80">
+                        Currently: {ROLE_TRACK_META[effectiveTrack].label}. Nothing changes unless you click Switch;
+                        figures you entered on other scorecards are kept.
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateExperience(exp.id, (curr) => setRoleScorecard(curr, suggestion.track))
+                      }
+                      className="shrink-0 whitespace-nowrap rounded-md bg-sky-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-800"
+                    >
+                      Switch to {suggestion.label}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDismissedSuggestions((d) => ({ ...d, [suggestionKey]: true }))
+                      }
+                      className="shrink-0 whitespace-nowrap rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-medium text-sky-900 hover:bg-sky-100"
+                    >
+                      Keep current
+                    </button>
+                  </div>
+                )}
 
                 {/* Dates & location: wide enough that MM/YYYY and "Present" never clip */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -666,7 +705,9 @@ export function Tab1MyProfileEditor({
                     <label className="block min-w-0 text-xs font-medium text-slate-700">
                       {effectiveTrack === "GENERAL"
                         ? "Key Results / KPI Summary"
-                        : "Deal Size or Book Summary"}
+                        : isNewTrack(effectiveTrack)
+                          ? "Scope Summary (optional)"
+                          : "Deal Size or Book Summary"}
                       <input
                         type="text"
                         value={exp.scopeHeader.dealSizeOrBookSummary}
@@ -682,7 +723,9 @@ export function Tab1MyProfileEditor({
                         placeholder={
                           effectiveTrack === "GENERAL"
                             ? "e.g., Order cycle time down 18%"
-                            : "e.g., Full-Cycle Net-New SaaS"
+                            : isNewTrack(effectiveTrack)
+                              ? "e.g., Outbound team · North America"
+                              : "e.g., Full-Cycle Net-New SaaS"
                         }
                         className="mt-1 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                       />
@@ -1449,6 +1492,21 @@ export function Tab1MyProfileEditor({
                   )}
 
                   {/* Track-Specific Fields: CUSTOMER_SUCCESS */}
+                  {/* Track-Specific Fields: 2026.2 tracks (SDM, Enablement, RevOps, Sales Ops) */}
+                  {isNewTrack(effectiveTrack) && (
+                    <NewTrackScorecardFields
+                      track={effectiveTrack}
+                      roleId={exp.id}
+                      scope={exp.scopeHeader}
+                      onPatch={(patch) =>
+                        updateExperience(exp.id, (curr) => ({
+                          ...curr,
+                          scopeHeader: patch(curr.scopeHeader),
+                        }))
+                      }
+                    />
+                  )}
+
                   {effectiveTrack === "CUSTOMER_SUCCESS" && (
                     <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -9,8 +9,14 @@ import {
   AE_TOOLS,
   CS_TOOLS,
   CS_SCALABLE_SYSTEMS,
+  NEW_TRACK_TOOLS,
   SDR_STACK_TAGS,
+  enablementOf,
+  revopsOf,
+  salesOpsOf,
+  sdmOf,
 } from "../schema/resumeSchema.ts";
+import { scorecardTagsFor } from "../resume/roleTracks.ts";
 import { termPresent } from "./target.ts";
 
 /** This index answers only “do we have evidence of this requirement anywhere?”
@@ -47,6 +53,41 @@ export function roleSignals(h: ScopeHeader, t: RoleTrack) {
       );
       metric(h.sdr.pipelineSourcedUsd, "qualified pipeline sourced");
       break;
+    case "SALES_DEVELOPMENT_MANAGER": {
+      const s = sdmOf(h), tags = scorecardTagsFor(h, t);
+      skills.push(...tags.tools, ...tags.methods);
+      metric(s.teamQuotaAttainmentPct, "team quota attainment");
+      metric(s.pctRepsAtQuota, "reps at quota");
+      metric(s.teamPipelineSourced, "team pipeline sourced");
+      metric(s.sqoConversionRate, "SQO conversion");
+      metric(s.teamSize, "people management", "team leadership");
+      if (s.avgRampTime) labels.push("ramp time");
+      break;
+    }
+    case "SALES_ENABLEMENT": {
+      const s = enablementOf(h), tags = scorecardTagsFor(h, t);
+      skills.push(...tags.tools, ...tags.methods);
+      metric(s.adoptionOrCertificationPct, "certification", "adoption");
+      if (s.rampTimeReduction) labels.push("ramp time");
+      if (s.winRateOrQuotaLift) labels.push("win rate");
+      break;
+    }
+    case "REVOPS": {
+      const s = revopsOf(h), tags = scorecardTagsFor(h, t);
+      skills.push(...tags.tools, ...tags.methods);
+      metric(s.forecastAccuracyPct, "forecast accuracy", "forecasting");
+      if (s.funnelConversionLift) labels.push("funnel conversion");
+      if (s.cycleOrEfficiencyGain) labels.push("pipeline velocity");
+      break;
+    }
+    case "SALES_OPS_MANAGEMENT": {
+      const s = salesOpsOf(h), tags = scorecardTagsFor(h, t);
+      skills.push(...tags.tools, ...tags.methods);
+      metric(s.forecastAccuracyPct, "forecast accuracy", "forecasting");
+      if (s.dealDeskSlaTurnaround) labels.push("deal desk", "SLA");
+      if (s.territoryQuotaScope) labels.push("territory planning", "quota planning");
+      break;
+    }
     case "GENERAL":
       labels.push(
         ...h.general.kpis
@@ -64,6 +105,7 @@ const products = [
     ...CS_TOOLS,
     ...CS_SCALABLE_SYSTEMS,
     ...SDR_STACK_TAGS,
+    ...NEW_TRACK_TOOLS.filter((t) => !t.includes("/")),
     "Excel",
     "Tableau",
     "Looker",

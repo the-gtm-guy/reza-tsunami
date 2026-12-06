@@ -7,6 +7,7 @@ import {
   AE_TOOLS,
   CS_SCALABLE_SYSTEMS,
   CS_TOOLS,
+  NEW_TRACK_TOOLS,
   SDR_STACK_TAGS,
 } from "../schema/resumeSchema.ts";
 import { containsTerm } from "../tailor/target.ts";
@@ -25,6 +26,7 @@ export const PRODUCT_VOCABULARY: readonly string[] = [
     ...AE_TOOLS,
     ...CS_TOOLS,
     ...CS_SCALABLE_SYSTEMS,
+    ...NEW_TRACK_TOOLS,
     "Excel",
     "Tableau",
     "Looker",

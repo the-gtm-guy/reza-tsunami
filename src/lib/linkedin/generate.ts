@@ -21,6 +21,8 @@ import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { isCurrentRole, isRoleMasked } from "../resume/mask.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
+import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { pivotCue } from "../resume/pivot.ts";
 import {
   ABOUT_FOLD_CHARS,
   ABOUT_MAX_CHARS,
@@ -85,17 +87,8 @@ export function primaryRole(resume: ResumeData): WorkExperienceEntry | null {
 
 /** Scorecard tags the candidate selected for this role, by its effective track. */
 export function scorecardTools(e: WorkExperienceEntry, track: RoleTrack): { methods: string[]; tools: string[] } {
-  const h = e.scopeHeader;
-  switch (track) {
-    case "ACCOUNT_EXECUTIVE":
-      return { methods: [...h.ae.methodologies], tools: [...h.ae.tools] };
-    case "SDR_BDR":
-      return { methods: [], tools: [...h.sdr.outboundMotionTags] };
-    case "CUSTOMER_SUCCESS":
-      return { methods: [...h.cs.scalableSystems], tools: [...h.cs.tools] };
-    default:
-      return { methods: [], tools: [] };
-  }
+  // One source for every track's role-level tags (programs / remits count as "methods").
+  return scorecardTagsFor(e.scopeHeader, track);
 }
 
 /** Role-verified tools & methods: the role's scorecard tags plus names written in its own bullets. */
@@ -112,6 +105,10 @@ const TRACK_RESULT_LABEL: Record<RoleTrack, string> = {
   SDR_BDR: "Pipeline & quota",
   CUSTOMER_SUCCESS: "Retention & expansion",
   GENERAL: "Results",
+  SALES_DEVELOPMENT_MANAGER: "Team pipeline & attainment",
+  SALES_ENABLEMENT: "Enablement impact",
+  REVOPS: "Revenue systems impact",
+  SALES_OPS_MANAGEMENT: "Planning & forecast impact",
 };
 
 interface Ctx {
@@ -119,6 +116,8 @@ interface Ctx {
   maskCurrentRoles: boolean;
   anyMasked: boolean;
   notices: LinkedInNotice[];
+  /** Transferable Pivot Mode: the target track label + verified capability labels (closed vocabulary). */
+  pivot: { targetLabel: string; themes: string[] } | null;
 }
 
 function notice(ctx: Ctx, n: LinkedInNotice) {
@@ -189,6 +188,30 @@ function buildOpening(ctx: Ctx, e: WorkExperienceEntry, masked: boolean, tools: 
       else if (segment) clause = `${v("I support", "I supported")} ${segment} customers`;
       break;
     }
+    case "SALES_DEVELOPMENT_MANAGER": {
+      const n = e.scopeHeader.sdm?.teamSize ?? null;
+      const team = n !== null ? `a team of ${n} ${n === 1 ? "rep" : "reps"}` : "a sales development team";
+      if (segment) clause = `${v("I lead", "I led")} ${team} building pipeline across ${segment}${persona ? `, opening conversations with ${persona}` : ""}`;
+      else if (persona) clause = `${v("I lead", "I led")} ${team} opening conversations with ${persona}`;
+      else if (n !== null) clause = `${v("I lead", "I led")} ${team}`;
+      break;
+    }
+    case "SALES_ENABLEMENT": {
+      const org = e.scopeHeader.enablement?.supportedOrgSize.trim() ?? "";
+      const orgOk = org && !(masked && findRawDollarFigures(org).length);
+      if (orgOk) clause = `${v("I enable", "I enabled")} ${org}${segment ? ` across ${segment}` : ""}`;
+      else if (segment) clause = `${v("I enable", "I enabled")} sellers across ${segment}`;
+      else if (persona) clause = `${v("I enable", "I enabled")} teams selling to ${persona}`;
+      break;
+    }
+    case "REVOPS":
+    case "SALES_OPS_MANAGEMENT": {
+      const what = track === "REVOPS" ? "the revenue systems" : "planning, forecasting and deal desk";
+      if (segment && persona) clause = `${v("I run", "I ran")} ${what} for ${segment}, partnering with ${persona}`;
+      else if (segment) clause = `${v("I run", "I ran")} ${what} for ${segment}`;
+      else if (persona) clause = `${v("I run", "I ran")} ${what}, partnering with ${persona}`;
+      break;
+    }
     default:
       if (persona && segment) clause = `${v("I support", "I supported")} ${persona} across ${segment}`;
       else if (persona) clause = `${v("I support", "I supported")} ${persona}`;
@@ -220,9 +243,18 @@ function buildOpening(ctx: Ctx, e: WorkExperienceEntry, masked: boolean, tools: 
   if (sentences.length < 3) {
     const t = tools.tools;
     const m = track === "CUSTOMER_SUCCESS" ? [] : tools.methods;
-    if (t.length && m.length) sentences.push(`${v("I work", "I worked")} in ${joinList(t)} and ${v("qualify", "qualified")} with ${joinList(m)}.`);
+    // AE methods are qualification methodologies; the 2026.2 tracks' "methods" are programs / remits.
+    const methodVerb: Partial<Record<RoleTrack, [string, string]>> = {
+      SALES_DEVELOPMENT_MANAGER: ["run", "ran"],
+      SALES_ENABLEMENT: ["build", "built"],
+      REVOPS: ["own", "owned"],
+      SALES_OPS_MANAGEMENT: ["own", "owned"],
+    };
+    const mv = methodVerb[track];
+    const methods = mv ? `${v(mv[0], mv[1])} ${joinList(m)}` : `${v("qualify", "qualified")} with ${joinList(m)}`;
+    if (t.length && m.length) sentences.push(`${v("I work", "I worked")} in ${joinList(t)} and ${methods}.`);
     else if (t.length) sentences.push(`${v("I work", "I worked")} in ${joinList(t)}.`);
-    else if (m.length) sentences.push(`${v("I qualify", "I qualified")} with ${joinList(m)}.`);
+    else if (m.length) sentences.push(`I ${methods}.`);
   }
   return sentences.slice(0, 3).join(" ");
 }
@@ -408,11 +440,21 @@ function buildHeadline(ctx: Ctx, primary: WorkExperienceEntry | null, target: Li
   const persona = safeFreeText(ctx, primary, "targetPersona", masked || isRoleMasked(primary, ctx.maskCurrentRoles));
   const icpFull = [segment, persona].filter(Boolean).join(" · ");
   const titleWords = normWords(title);
-  const keywords = terms.filter((t) => !` ${titleWords} `.includes(` ${normWords(t)} `) && !normWords(icpFull).includes(normWords(t))).slice(0, 4);
+  const cueWords = ` ${normWords(ctx.pivot?.themes.slice(0, 2).join(" ") ?? "")} `;
+  const keywords = terms
+    .filter((t) => !` ${titleWords} `.includes(` ${normWords(t)} `) && !normWords(icpFull).includes(normWords(t)))
+    // Pivot cue already names these capabilities: don't repeat them as keywords.
+    .filter((t) => !cueWords.includes(` ${normWords(t)} `))
+    .slice(0, 4);
   const anchor = credibilityAnchor(ctx, primary);
+  // Pivot positioning: the verified title stays first and unchanged (parity); the cue names the
+  // target track and only capabilities the candidate's own history shows.
+  const cueFor = (n: number) =>
+    ctx.pivot && n > 0 && ctx.pivot.themes.length ? `${ctx.pivot.targetLabel} focus: ${ctx.pivot.themes.slice(0, n).join(" · ")}` : "";
+  let cueN = Math.min(2, ctx.pivot?.themes.length ?? 0);
 
   const assemble = (icp: string, kw: string[], anc: string) =>
-    [title, icp, kw.join(" · "), anc].filter(Boolean).join(" | ");
+    [title, cueFor(cueN), icp, kw.join(" · "), anc].filter(Boolean).join(" | ");
   let icp = icpFull;
   let kw = [...keywords];
   let anc = anchor;
@@ -433,8 +475,15 @@ function buildHeadline(ctx: Ctx, primary: WorkExperienceEntry | null, target: Li
     kw = [];
     text = assemble(icp, kw, anc);
   }
+  while (text.length > HEADLINE_MAX_CHARS && cueN > 0) {
+    cueN -= 1;
+    text = assemble(icp, kw, anc);
+  }
   if (text.length > HEADLINE_MAX_CHARS) text = cutAtWord(text, HEADLINE_MAX_CHARS);
-  if (text !== assemble(icpFull, keywords, anchor)) {
+  const untrimmed = [title, cueFor(Math.min(2, ctx.pivot?.themes.length ?? 0)), icpFull, keywords.join(" · "), anchor]
+    .filter(Boolean)
+    .join(" | ");
+  if (text !== untrimmed) {
     notice(ctx, {
       code: "HEADLINE_TRIMMED",
       severity: "info",
@@ -450,6 +499,10 @@ const HOOK_PHRASE: Record<RoleTrack, { both: string; persona: string; segment: s
   SDR_BDR: { both: "opening first conversations with {p} in {s}", persona: "opening first conversations with {p}", segment: "building pipeline across {s}" },
   CUSTOMER_SUCCESS: { both: "partnering with {p} across {s} accounts", persona: "partnering with {p}", segment: "growing and retaining {s} accounts" },
   GENERAL: { both: "supporting {p} in {s}", persona: "supporting {p}", segment: "working across {s}" },
+  SALES_DEVELOPMENT_MANAGER: { both: "leading reps who open conversations with {p} in {s}", persona: "leading reps who open conversations with {p}", segment: "leading pipeline generation across {s}" },
+  SALES_ENABLEMENT: { both: "enabling teams that sell to {p} in {s}", persona: "enabling teams that sell to {p}", segment: "enabling sellers across {s}" },
+  REVOPS: { both: "running revenue systems for {s}, partnering with {p}", persona: "running revenue systems with {p}", segment: "running revenue systems across {s}" },
+  SALES_OPS_MANAGEMENT: { both: "running sales planning for {s}, partnering with {p}", persona: "running sales planning with {p}", segment: "running sales planning across {s}" },
 };
 
 function foldAt(text: string, fold: number): number {
@@ -468,9 +521,16 @@ function buildAbout(ctx: Ctx, primary: WorkExperienceEntry | null, terms: Term[]
   const persona = safeFreeText(ctx, primary, "targetPersona", masked);
   const phrase = HOOK_PHRASE[track];
   const lead = persona && segment ? phrase.both : persona ? phrase.persona : segment ? phrase.segment : "";
-  const first = lead
+  const opener = lead
     ? `${title} ${lead.replace("{p}", persona).replace("{s}", segment)}.`
     : `${title} at ${primary.company.trim()}.`;
+  // Transferable Pivot Mode: one positioning sentence toward the target track, built only from
+  // verified capability labels (no new title, number or tool).
+  const pivotLine =
+    ctx.pivot && ctx.pivot.themes.length
+      ? ` Now focused on ${ctx.pivot.targetLabel} roles, bringing ${joinList(ctx.pivot.themes.slice(0, 3).map((t) => t.charAt(0).toLowerCase() + t.slice(1)))}.`
+      : "";
+  const first = `${opener}${pivotLine}`;
 
   // Verified Tier-1 terms go into the hook so they sit above the fold.
   const tier1 = terms.filter((t) => t.tier === 1 && !gaps.has(t.term.toLowerCase()));
@@ -592,11 +652,21 @@ export function generateLinkedInDraft(
     maskCurrentRoles: options.maskCurrentRoles,
     anyMasked: resume.workExperience.some((e) => isRoleMasked(e, options.maskCurrentRoles)),
     notices: [],
+    pivot: null,
   };
   const terms = targetTermsOf(target);
   const evidence = evidenceOf(resume);
   const gapsList = terms.length ? computeHonestGaps(resume, terms, evidence.text, evidence.tools) : [];
   const gaps = new Set(gapsList.map((g) => g.toLowerCase()));
+  const cue = pivotCue(resume);
+  if (cue.pivot.isPivot) {
+    // A capability label that names an honest gap is never shown (gaps stay out of public copy).
+    const themes = cue.themes
+      .map((t) => t.label)
+      .filter((label) => ![...gaps].some((g) => mentions(label, g) || mentions(g, label)))
+      .filter((label) => !(ctx.anyMasked && findRawDollarFigures(label).length));
+    ctx.pivot = { targetLabel: cue.pivot.targetLabel, themes };
+  }
   const ordered = searchTerms(evidence, terms, gaps);
   const primary = primaryRole(resume);
   if (!primary) {
@@ -621,6 +691,17 @@ export function generateLinkedInDraft(
       pinnedSkills,
       honestGaps: gapsList,
       notices: ctx.notices,
+      ...(cue.pivot.isPivot
+        ? {
+            pivot: {
+              targetTrack: cue.pivot.targetTrack,
+              targetLabel: cue.pivot.targetLabel,
+              mostRecentTrack: cue.pivot.mostRecentTrack,
+              bridges: cue.pivot.bridges.map(({ roleId, label }) => ({ roleId, label })),
+              themes: ctx.pivot?.themes ?? [],
+            },
+          }
+        : {}),
     },
     context: { terms, gaps: gapsList },
   };

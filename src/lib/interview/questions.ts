@@ -8,7 +8,7 @@ import type { RoleTrack } from "../schema/resumeSchema.ts";
 import type { InterviewTarget, LikelyQuestion, QuestionKind } from "./types.ts";
 import { overlap, phrase } from "./text.ts";
 
-interface QuestionSpec {
+export interface QuestionSpec {
   kind: QuestionKind;
   signal: RegExp | null;
   text: string;
@@ -22,7 +22,120 @@ export const MISSED_TARGET: QuestionSpec = {
   why: "Your scorecard keeps a below-100% year — AE interviewers almost always probe it. Own it and show the recovery.",
 };
 
+// 2026.2 tracks -------------------------------------------------------------------------------
+const NEW_TRACK_BANK = {
+  SALES_DEVELOPMENT_MANAGER: [
+    {
+      kind: "team_ramp",
+      signal: /ramp|onboard|new[- ]hire|time to first|bootcamp/i,
+      text: "Tell me about how you ramped a new rep or hiring class. What did you change, and how did you measure it?",
+      why: "Your line points to onboarding or ramp — sales development leaders are judged on how fast new reps produce.",
+    },
+    {
+      kind: "rep_coaching",
+      signal: /coach|1:1|one-on-one|call review|mentor|promot|develop/i,
+      text: "Tell me about a rep who was struggling. How did you coach them, and what happened next?",
+      why: "Your line shows coaching or rep development, the core of a first-line manager interview.",
+    },
+    {
+      kind: "team_number_recovery",
+      signal: /team|quota|attainment|reps at quota|% of reps|pipeline/i,
+      text: "Tell me about a quarter when your team was behind its number. What did you change to recover?",
+      why: "Your line is anchored to team attainment or pipeline — expect questions on how you manage the number.",
+    },
+    {
+      kind: "team_playbook_rollout",
+      signal: /playbook|sequenc|signal|territor|cadence|process|Clay|Outreach|Salesloft/i,
+      text: "Walk me through an outbound playbook or territory change you rolled out across the team.",
+      why: "Your line shows a team-wide motion, which tests whether you can scale what works.",
+    },
+    { kind: "sdm_proudest_team_result", signal: null, text: "Tell me about the team result you're proudest of.", why: "A standard sales development leadership opener for any verified win." },
+  ],
+  SALES_ENABLEMENT: [
+    {
+      kind: "ramp_program",
+      signal: /ramp|onboard|new[- ]hire|bootcamp|time to first/i,
+      text: "Walk me through an onboarding or ramp program you built. How did you prove it worked?",
+      why: "Your line is about ramp or onboarding, the first metric enablement leaders are asked to move.",
+    },
+    {
+      kind: "methodology_adoption",
+      signal: /adopt|certif|methodolog|MEDDP?ICC|Challenger|playbook|rollout|Highspot|Seismic|Mindtickle/i,
+      text: "Tell me about a methodology or playbook rollout. How did you get reps to actually use it?",
+      why: "Your line shows a rollout or adoption result — interviewers probe how you drove behavior change.",
+    },
+    {
+      kind: "enablement_revenue_impact",
+      signal: /win[- ]?rate|quota|attainment|pipeline|conversion|deal size|cycle/i,
+      text: "Tell me about a time you tied an enablement program to a revenue result. How did you isolate its impact?",
+      why: "Your line connects enablement to a commercial outcome, which revenue leaders will test.",
+    },
+    {
+      kind: "enablement_stakeholders",
+      signal: /leaders?|managers?|stakeholder|SKO|cross-functional|product marketing|frontline/i,
+      text: "Tell me about a time sales leaders disagreed with your enablement plan. How did you handle it?",
+      why: "Your line involves sales leaders or managers — enablement roles live or die on that partnership.",
+    },
+    { kind: "enablement_proudest_program", signal: null, text: "Tell me about the enablement program you're proudest of.", why: "A standard enablement opener for any verified win." },
+  ],
+  REVOPS: [
+    {
+      kind: "systems_redesign",
+      signal: /Salesforce|HubSpot|CRM|routing|workflow|automat|LeanData|architecture/i,
+      text: "Walk me through a CRM or routing change you designed. What problem did it solve, and how did you measure it?",
+      why: "Your line shows systems work — RevOps interviews test whether a system change moved a revenue metric.",
+    },
+    {
+      kind: "forecast_accuracy",
+      signal: /forecast|Clari|pipeline review|inspection|commit/i,
+      text: "Tell me about a time you improved forecast accuracy. What was broken, and what did you change?",
+      why: "Your line is about forecasting, the number CROs hold RevOps accountable for.",
+    },
+    {
+      kind: "funnel_insight",
+      signal: /conversion|funnel|attribution|dashboard|analy|SQL|velocity/i,
+      text: "Tell me about an insight from funnel data that changed what the GTM team did.",
+      why: "Your line is grounded in funnel or conversion data.",
+    },
+    {
+      kind: "stack_consolidation",
+      signal: /stack|consolidat|tools?|vendor|data hygiene|enrich|Clay/i,
+      text: "Tell me about a time you consolidated tools or cleaned up GTM data. How did you get buy-in?",
+      why: "Your line shows tech-stack or data ownership.",
+    },
+    { kind: "revops_proudest_system", signal: null, text: "Tell me about the revenue system you're proudest of building.", why: "A standard RevOps opener for any verified win." },
+  ],
+  SALES_OPS_MANAGEMENT: [
+    {
+      kind: "territory_quota_planning",
+      signal: /territor|quota|capacity|planning|segment|coverage/i,
+      text: "Walk me through how you built a territory or quota plan. How did you keep it fair and still hit the number?",
+      why: "Your line shows planning scope — sales ops leaders are tested on balanced, defensible plans.",
+    },
+    {
+      kind: "comp_design",
+      signal: /comp|commission|incentive|SPIFF|payout|CaptivateIQ|Spiff/i,
+      text: "Tell me about a comp plan change you designed. How did reps react, and what did it drive?",
+      why: "Your line involves compensation, which interviewers probe for both design and change management.",
+    },
+    {
+      kind: "deal_desk_speed",
+      signal: /deal desk|SLA|approval|pricing|discount|turnaround/i,
+      text: "Tell me about a time you sped up deal approvals without losing control of pricing.",
+      why: "Your line is about deal desk speed or approvals.",
+    },
+    {
+      kind: "forecast_cadence",
+      signal: /forecast|cadence|board|exec|reporting|QBR|Clari/i,
+      text: "Tell me about how you ran the forecast cadence or exec reporting. What decision did it change?",
+      why: "Your line shows forecasting or executive reporting.",
+    },
+    { kind: "sales_ops_proudest_result", signal: null, text: "Tell me about the sales operations result you're proudest of.", why: "A standard sales ops opener for any verified win." },
+  ],
+} satisfies Partial<Record<RoleTrack, QuestionSpec[]>>;
+
 const BANK: Record<RoleTrack, QuestionSpec[]> = {
+  ...NEW_TRACK_BANK,
   ACCOUNT_EXECUTIVE: [
     {
       kind: "multi_threaded_deal",
@@ -133,6 +246,23 @@ const BANK: Record<RoleTrack, QuestionSpec[]> = {
     { kind: "general_proudest", signal: null, text: "Tell me about the accomplishment you're proudest of.", why: "A standard opener for any verified win." },
   ],
 };
+
+
+
+/**
+ * Transferable Pivot Mode: ONE question that tests the move from the candidate's most recent
+ * scorecard to the Target Role Track. It is attached to a verified resume line; the "why" names
+ * only capabilities that line (or that role's own scorecard) already shows.
+ */
+export function careerTransitionQuestion(fromLabel: string, targetLabel: string, themes: string[]): QuestionSpec {
+  const shows = themes.length ? ` This line shows ${themes.slice(0, 3).map((t) => t.toLowerCase()).join(", ")}.` : "";
+  return {
+    kind: "career_transition",
+    signal: null,
+    text: `Your background is ${fromLabel} work, and this is a ${targetLabel} role. Walk me through one result that proves you can already do the core of this job.`,
+    why: `Your Target Role Track (${targetLabel}) differs from your most recent role's scorecard (${fromLabel}), so expect a career-transition question. Anchor the answer to this verified resume line — not to a title you haven't held.${shows}`,
+  };
+}
 
 export function questionBank(track: RoleTrack): readonly QuestionSpec[] {
   return BANK[track];

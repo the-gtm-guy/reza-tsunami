@@ -37,6 +37,14 @@ const aliases: Record<string, string[]> = {
   forecasting: ["forecast"],
   prospecting: [],
   accessibility: [],
+  // 2026.2 tracks (closed vocabulary; still never candidate evidence)
+  enablement: [],
+  "forecast accuracy": [],
+  "ramp time": ["time to ramp"],
+  "deal desk": [],
+  "territory planning": ["territory design"],
+  attribution: [],
+  certification: ["certifications"],
 };
 export const vocabulary = [
   ...new Set([
@@ -55,6 +63,14 @@ export const vocabulary = [
     "Marketo",
     "Pardot",
     "ZoomInfo",
+    "Highspot",
+    "Seismic",
+    "Mindtickle",
+    "Showpad",
+    "LeanData",
+    "CaptivateIQ",
+    // "Spiff" is deliberately absent: "SPIFF" is also an ordinary incentive word in job posts.
+    "Anaplan",
   ]),
 ];
 const norm = (s: string) =>

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { AtsPlatformSchema, RecommendedFormatSchema, TargetKeywordSchema } from "../target/schema.ts";
 import type { PreflightIssue } from "../export/preflight.ts";
+import type { RoleTrack } from "../schema/resumeSchema.ts";
 
 /** LinkedIn's headline limit. */
 export const HEADLINE_MAX_CHARS = 220;
@@ -124,6 +125,18 @@ export interface LinkedInDraft {
   /** Target requirements with no evidence on the resume. Never pinned, never added to public copy. */
   honestGaps: string[];
   notices: LinkedInNotice[];
+  /**
+   * Transferable Pivot Mode (only when the Target Role Track differs from the most recent role's
+   * own scorecard). `themes` are verified capability labels used to frame the headline/About;
+   * job titles in `experience` are never changed.
+   */
+  pivot?: {
+    targetTrack: RoleTrack;
+    targetLabel: string;
+    mostRecentTrack: RoleTrack | null;
+    bridges: { roleId: string; label: string }[];
+    themes: string[];
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

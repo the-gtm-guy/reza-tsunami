@@ -42,6 +42,26 @@ Scope: $6M Mid-Market Book (45 Accounts) | Metrics: 112% NRR · 94% GRR · $1.1M
 "Mask Raw Dollar Quotas" (`scopeHeader.confidentialityMode`) swaps raw dollars for percentages + a deal-size band:
 `Scope: Mid-Market FinTech ($75K–$150K ACV · 4-mo cycle · 29% win rate) | Attainment: FY25: 127% · FY24: 104% · FY23: 91% · President's Club`
 
+## Eight role tracks, mixed histories and Transferable Pivot Mode
+`ResumeData.roleTrack` is the **Target Role Track** — the role the candidate is applying for. Each job's `roleTrackOverride` is **that job's own scorecard** ("what you actually did here"). A role is always rendered, audited and used as evidence on `roleTrackOverride ?? roleTrack`, so an SDM can apply to SDR / BDR, Sales Enablement, RevOps or Sales Ops without any past job being re-scored as the target.
+
+| Track | Scorecard | Header (unmasked → masked) |
+|---|---|---|
+| `SDR_BDR`, `ACCOUNT_EXECUTIVE`, `CUSTOMER_SUCCESS`, `GENERAL` | unchanged | unchanged |
+| `SALES_DEVELOPMENT_MANAGER` | `scopeHeader.sdm`: teamSize, teamQuotaAttainmentPct, teamPipelineSourced ($), pctRepsAtQuota, avgRampTime, sqoConversionRate, programsAndCoaching, tools | `Scope: Enterprise NA (12 Reps Managed · VP Sales) \| Attainment: 112% Team Quota Attainment · 78% of Reps at Quota · $4.2M Team Pipeline Sourced · Avg Ramp: 45 days · 31% SQO Conversion` → team pipeline $ omitted |
+| `SALES_ENABLEMENT` | `scopeHeader.enablement`: supportedOrgSize, rampTimeReduction, adoptionOrCertificationPct, winRateOrQuotaLift, programsBuilt, tools | `Scope: … (Supporting 65 AEs & 25 SDRs) \| Metrics: Ramp Time Cut: 33% · 92% Adoption/Certification · +6 pts win rate` → any raw $ clause withheld |
+| `REVOPS` | `scopeHeader.revops`: orgOrRevenueScale, forecastAccuracyPct, funnelConversionLift, cycleOrEfficiencyGain, coreRemit, tools | `Scope: … ($40M ARR · 120 GTM headcount) \| Metrics: 95% Forecast Accuracy · …` → `120 GTM headcount` kept, `$40M ARR` dropped |
+| `SALES_OPS_MANAGEMENT` | `scopeHeader.salesOps`: teamOrOrgSupported, forecastAccuracyPct, dealDeskSlaTurnaround, territoryQuotaScope, coreRemit, tools | `Scope: … (150-person sales org · $120M quota across 14 territories) \| Metrics: 94% Forecast Accuracy · Deal Desk SLA: 24 hours` → `14 territories` kept |
+
+- **Backward compatible.** The four new sub-objects are `.optional()` (no default), so every pre-existing draft, fixture and localStorage profile parses to the identical object; `buildScopeHeader` reads blanks when they are absent. Every new field is optional and starts blank.
+- **Masking** of free-text scorecard fields uses `stripMoneyClauses()` (`moneyFigures.ts`): the fail-closed detector runs per clause (`·`, `;`, `,`, `/`, `and`, `&`, `across`, `for` …); money-bearing clauses are dropped, everything else is kept, and unsplittable text is withheld entirely. The export preflight still re-checks the rendered header.
+- **Tab 1.** "Target Role Track (The Role You Are Applying For)" shows all 8 tracks in a `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` grid. Changing it calls `retargetResume()`, which first pins roles that still follow the target implicitly, so no past scorecard flips. Each role card has "This Role's Scorecard Type (What You Actually Did Here)"; new roles get it set explicitly. Typing a title shows a one-click suggestion chip (`suggestScorecardForTitle`, e.g. "Title looks like Sales Development Manager — switch this role's scorecard?") — never applied automatically, and switching keeps every figure on every scorecard. Roles whose scorecard differs from the target show a **Transferable Pivot Mode** badge (`Transferable Bridge: Sales Development Manager → SDR / BDR`).
+- **Guardrails** audit each role against its own scorecard. New rules: `SDM_VAGUE_TEAM_CLAIM`, `ENABLEMENT_VAGUE_PROGRAM_CLAIM`, `REVOPS_VAGUE_SYSTEMS_CLAIM`, `SALES_OPS_VAGUE_REPORTING_CLAIM` (warnings, only when the bullet has no proof for that track) and four `*_MISSING_*_SCORECARD` credibility tips when context is entered without any outcome.
+- **Pivot** (`src/lib/resume/pivot.ts`): when the Target Role Track differs from the most recent role's scorecard, Tabs 2 and 3 recommend **HybridPivot** (Summary + Skills above Work Experience). Transferable themes come from a closed vocabulary per target track and count only when the candidate's own finished resume lines, that role's scorecard tags, or that role's scorecard fields show them.
+- **Tailoring** (`/api/tailor-resume`): Gate 1 still decides every sentence. In pivot mode, verified wording that shows target-track themes ranks first within its role and carries `transferable` labels; the response adds `pivot` (bridges, verified themes, HybridPivot). Target-track tools the role never selected cannot be attested in a win (and naming an unattested product fails closed); JD-only tools stay in `honestGaps`. `TAILOR_RULES_VERSION` is `2026-12-06.1`.
+- **LinkedIn (Tab 5)** frames the headline (`<verified title> | <Target> focus: <verified themes> | …`) and the About hook ("Now focused on … roles, bringing …") from verified themes only; experience titles, companies and dates stay identical to the resume (title parity passes) and honest gaps never appear in public copy.
+- **STAR prep (Tab 6)** has question banks for all four new tracks and adds exactly one **career-transition** question in pivot mode, anchored to a verified line from the most recent off-target role; it never displaces the AE missed-target question.
+
 ## Tab 4 — real-file ATS audit and export
 
 `POST /api/ats-audit` builds your actual `.docx` and `.pdf` **in memory** with the canonical exporters (after the same minimise → mask → preflight pipeline), reads them back, runs 8 deterministic Pass / Warn / Fail checks and returns a transparent 0–100 **ATS Structural Readiness Score**. Nothing is stored, logged or returned as a file. If the export preflight would withhold the files, the response is `{ status: "blocked", preflight }` with a jump-to-fix target per issue and no files are generated.
@@ -161,6 +181,9 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 | `Dockerfile`, `.dockerignore`, `vercel.json`, `.env.example` | Deployment |
 | `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 / 5 / 6 panels |
 | `src/lib/schema/resumeSchema.ts` | Canonical schema + additive fields (see below) |
+| `src/lib/resume/roleTracks.ts` | 8-track metadata, `suggestScorecardForTitle`, `retargetResume`, `scorecardTagsFor` |
+| `src/lib/resume/pivot.ts` | `detectPivot`, bridges, closed-vocabulary transferable themes |
+| `src/components/editor/NewTrackScorecardFields.tsx`, `PivotRecommendation.tsx` | New-track scorecard editors; HybridPivot recommendation (Tabs 2 & 3) |
 
 ## Changes to the canonical schema (all additive / defaulted)
 - `sdr.attainmentPeriodLabel`, `sdr.quotaMetric`, `sdr.pipelineWindowLabel`
@@ -168,6 +191,7 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 - `templateSettings.templateId` now `ClassicExecutive | ModernTech | CorporateStandard | HybridPivot`; legacy ids are mapped (`EXECUTIVE_COMPACT→ClassicExecutive`, `MODERN_LINEAR→ModernTech`, `CLASSIC_CHRONOLOGICAL→CorporateStandard`, `GTM_SCORECARD→HybridPivot`)
 - `formatScopeHeaderLines()` keeps its signature but now returns one labelled paragraph (0 or 1 string). Canonical test 3 updated to the new contract.
 - Tab 1 editor: toggle relabelled "Mask Raw Dollar Quotas", inputs for the new fields, formatter warnings under the live preview.
+- `ROLE_TRACKS` adds `SALES_DEVELOPMENT_MANAGER`, `SALES_ENABLEMENT`, `REVOPS`, `SALES_OPS_MANAGEMENT`; `scopeHeader.sdm`, `.enablement`, `.revops`, `.salesOps` are optional (absent in older data, no version bump needed).
 
 ## Pre-export preflight (release blockers from the Dec 5 audit)
 Both exports run `preflightResume()` before anything is rendered. It never rewrites the user's text — it reports the role and field, returns `422 { preflight: [...] }` and no file. Drafts stay editable in the UI (inline "Draft — blocked from export" notes + a "Fix before exporting" list).
@@ -202,6 +226,7 @@ node scripts/e2e-http.ts   # hits both real routes and re-extracts the downloade
 node scripts/e2e-audit-http.ts   # /api/ats-audit across 4 templates x masked/unmasked, parity with the downloads
 node scripts/e2e-linkedin-http.ts   # /api/linkedin-sync masked/unmasked + live parity + demo gate; 8 downloads unaffected
 node scripts/e2e-interview-deploy-http.ts   # Tab 6 cards + .md/.pdf brag book, notes isolation on 6 routes, /api/health, headers, no-store, 429
+node scripts/e2e-tracks-pivot-http.ts   # new-track headers in real .docx/.pdf (masked + unmasked), role-authentic scan, pivot tailoring, LinkedIn parity, Tab 6 transition question
 node scripts/export-samples.ts samples   # 4 templates x masked/full x docx/pdf
 ```
 

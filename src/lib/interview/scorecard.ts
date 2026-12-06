@@ -4,6 +4,7 @@
  * are always kept, and CS NRR is never shown without GRR (a missing partner is shown as "—").
  */
 import type { ResumeData, WorkExperienceEntry, RoleTrack } from "../schema/resumeSchema.ts";
+import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
 import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
 import type { ScorecardRow } from "./types.ts";
@@ -130,6 +131,40 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
       if (c.expansionArr !== null) add("Expansion ARR", formatUsdCompact(c.expansionArr));
       add("Scalable systems (role-level)", c.scalableSystems.join(", "));
       add("Tools (role-level)", c.tools.join(", "));
+    } else if (track === "SALES_DEVELOPMENT_MANAGER") {
+      const s = sdmOf(h);
+      if (s.teamSize !== null) add("Reps managed", String(s.teamSize));
+      if (s.teamQuotaAttainmentPct !== null) add("Team quota attainment", pct(s.teamQuotaAttainmentPct));
+      if (s.pctRepsAtQuota !== null) add("% of reps at quota", pct(s.pctRepsAtQuota));
+      if (s.teamPipelineSourced !== null) add("Team pipeline sourced", formatUsdCompact(s.teamPipelineSourced));
+      add("Average ramp time", s.avgRampTime);
+      if (s.sqoConversionRate !== null) add("SQO conversion", pct(s.sqoConversionRate));
+      add("Programs & coaching (role-level)", s.programsAndCoaching.join(", "));
+      add("Tools (role-level)", s.tools.join(", "));
+    } else if (track === "SALES_ENABLEMENT") {
+      const s = enablementOf(h);
+      add("Org supported", s.supportedOrgSize);
+      add("Ramp-time reduction", s.rampTimeReduction);
+      if (s.adoptionOrCertificationPct !== null) add("Adoption / certification", pct(s.adoptionOrCertificationPct));
+      add("Win-rate / quota lift", s.winRateOrQuotaLift);
+      add("Programs built (role-level)", s.programsBuilt.join(", "));
+      add("Tools (role-level)", s.tools.join(", "));
+    } else if (track === "REVOPS") {
+      const s = revopsOf(h);
+      add("Org / revenue scale", s.orgOrRevenueScale);
+      if (s.forecastAccuracyPct !== null) add("Forecast accuracy", pct(s.forecastAccuracyPct));
+      add("Funnel conversion lift", s.funnelConversionLift);
+      add("Cycle / efficiency gain", s.cycleOrEfficiencyGain);
+      add("Core remit (role-level)", s.coreRemit.join(", "));
+      add("Tools (role-level)", s.tools.join(", "));
+    } else if (track === "SALES_OPS_MANAGEMENT") {
+      const s = salesOpsOf(h);
+      add("Team / org supported", s.teamOrOrgSupported);
+      if (s.forecastAccuracyPct !== null) add("Forecast accuracy", pct(s.forecastAccuracyPct));
+      add("Deal desk SLA", s.dealDeskSlaTurnaround);
+      add("Territory & quota scope", s.territoryQuotaScope);
+      add("Core remit (role-level)", s.coreRemit.join(", "));
+      add("Tools (role-level)", s.tools.join(", "));
     } else {
       for (const k of h.general.kpis) {
         if (!k.label.trim() || k.value === null) continue;

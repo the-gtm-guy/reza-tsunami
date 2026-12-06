@@ -16,6 +16,11 @@ import { choicesForWin, verifyClaim } from "./evidence.ts";
 import { auditRhythm } from "./audit.ts";
 import { configuredRanker, type Ranker, type RankPacket } from "./model.ts";
 import { atsClue, concepts, prepareRelevance, targetTerms } from "./target.ts";
+import { detectPivot, themesInText, verifiedTransferableThemes } from "../resume/pivot.ts";
+
+/** Ranking weight for verified wording that shows a target-track capability (pivot roles only). */
+const TRANSFERABLE_WEIGHT = 4;
+const TRANSFERABLE_CAP = 8;
 
 const identifier = z.string().min(1).max(200);
 const requestSchema = z
@@ -177,6 +182,11 @@ export async function handleTailor(
         role.bullets.filter((b) => b.id !== id).map((b) => b.finalBullet),
       );
       if (!rhythm.ok) return null;
+      // Pivot framing: which target-track capabilities this exact, already-verified wording
+      // shows. Only for roles whose own scorecard differs from the Target Role Track.
+      const ownTrack = role.roleTrackOverride ?? r.roleTrack;
+      const transferable =
+        ownTrack !== r.roleTrack ? themesInText(fact.text, r.roleTrack).map((t) => t.label) : [];
       return {
         roleId: role.id,
         bulletId: id,
@@ -186,6 +196,7 @@ export async function handleTailor(
         lines: rhythm.lines,
         badge: rhythm.badge,
         sourceVersionHash: await versionForWin(digest, role.id, id),
+        ...(transferable.length ? { transferable } : {}),
       } satisfies TailorProposal;
     };
     if (edit) {
@@ -231,7 +242,12 @@ export async function handleTailor(
           pool.push({
             p,
             role: roleNo,
-            score: scoreFor(p.text),
+            // JD/company relevance first; in Transferable Pivot Mode, verified wording that shows
+            // target-track capabilities (e.g. SDM -> Enablement: ramp-time cuts, call coaching)
+            // ranks ahead of wording that does not. Ranking never adds or alters a claim.
+            score:
+              scoreFor(p.text) +
+              Math.min(TRANSFERABLE_CAP, TRANSFERABLE_WEIGHT * (p.transferable?.length ?? 0)),
           });
         }
         if (before === pool.length)
@@ -243,6 +259,19 @@ export async function handleTailor(
       }
     }
     result.honestGaps = honestGaps(r, terms, evidenceText, evidenceTools);
+    const pivot = detectPivot(r);
+    if (pivot.isPivot) {
+      result.pivot = {
+        targetTrack: pivot.targetTrack,
+        targetLabel: pivot.targetLabel,
+        mostRecentTrack: pivot.mostRecentTrack,
+        noPriorRoleInTarget: pivot.noPriorRoleInTarget,
+        bridges: pivot.bridges.map(({ roleId, from, to, label }) => ({ roleId, from, to, label })),
+        recommendedTemplate: "HybridPivot",
+        // Gate 1 still decides every sentence; themes only name what verified lines/tags show.
+        verifiedThemes: verifiedTransferableThemes(r).map(({ id, label, roleIds }) => ({ id, label, roleIds })),
+      };
+    }
     let order = pool
       .map((_, i) => i)
       .sort(

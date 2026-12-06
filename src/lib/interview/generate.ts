@@ -19,7 +19,12 @@ import {
   AE_TOOLS,
   CS_SCALABLE_SYSTEMS,
   CS_TOOLS,
+  NEW_TRACK_TOOLS,
   SDR_STACK_TAGS,
+  enablementOf,
+  revopsOf,
+  salesOpsOf,
+  sdmOf,
   type InterviewStarNote,
   type ResumeBullet,
   type ResumeData,
@@ -30,9 +35,11 @@ import { findStarNarrative, findUnresolvedPlaceholders } from "../resume/bulletC
 import { MAX_BULLET_WORDS, countBulletWords } from "../resume/bulletLength.ts";
 import { isCurrentRole } from "../resume/mask.ts";
 import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
-import { formatUsdCompact } from "../resume/scopeHeader.ts";
+import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
-import { MISSED_TARGET, chooseQuestion, targetAngleFor } from "./questions.ts";
+import { scorecardTagsFor, trackLabel } from "../resume/roleTracks.ts";
+import { detectPivot, themesInText } from "../resume/pivot.ts";
+import { MISSED_TARGET, careerTransitionQuestion, chooseQuestion, targetAngleFor, type QuestionSpec } from "./questions.ts";
 import {
   aeYearPhrase,
   aeYears,
@@ -113,7 +120,7 @@ export function spokenOutcome(outcome: string): string {
   return /^[A-Z][a-z]+\b/.test(o) && !/^(?:I|My|Our|The|A|An)\b/.test(o) ? `I ${lowerFirstWord(o)}` : `the result was ${o}`;
 }
 
-const ALL_TAGS: readonly string[] = [...SDR_STACK_TAGS, ...AE_METHODOLOGIES, ...AE_TOOLS, ...CS_SCALABLE_SYSTEMS, ...CS_TOOLS];
+const ALL_TAGS: readonly string[] = [...new Set([...SDR_STACK_TAGS, ...AE_METHODOLOGIES, ...AE_TOOLS, ...CS_SCALABLE_SYSTEMS, ...CS_TOOLS, ...NEW_TRACK_TOOLS])];
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Known tools/methods literally named in `text` (case-sensitive: "outreach" ≠ Outreach). */
 export function tagsIn(text: string): string[] {
@@ -121,11 +128,17 @@ export function tagsIn(text: string): string[] {
 }
 
 function roleLevelTags(e: WorkExperienceEntry, track: RoleTrack): string[] {
-  const h = e.scopeHeader;
-  if (track === "ACCOUNT_EXECUTIVE") return [...h.ae.methodologies, ...h.ae.tools];
-  if (track === "SDR_BDR") return [...h.sdr.outboundMotionTags];
-  if (track === "CUSTOMER_SUCCESS") return [...h.cs.scalableSystems, ...h.cs.tools];
-  return [];
+  // The role's OWN scorecard tags (methods / programs / remits first, then products).
+  const tags = scorecardTagsFor(e.scopeHeader, track);
+  return [...tags.methods, ...tags.tools];
+}
+
+/** Results segment(s) of the role's UNMASKED header, e.g. "112% Team Quota Attainment · …". */
+function scorecardResults(role: WorkExperienceEntry, track: RoleTrack): string {
+  return buildScopeHeader(role.scopeHeader, track, { mask: false })
+    .segments.filter((g) => g.label !== "Scope")
+    .map((g) => g.value)
+    .join("; ");
 }
 
 const notesText = (n?: InterviewStarNote) =>
@@ -197,6 +210,7 @@ const ACTION_LEAD_PROMPT: Partial<Record<QuestionKind, string>> = {
   at_risk_renewal: "the warning sign you spotted and the first conversation you had about it",
   outbound_signal_workflow: "the signals you watched for and how you turned them into a sequence",
   missed_target_recovery: "the two or three things you changed in your pipeline or process after that year",
+  career_transition: "the part of this win that is the same work your target role does day to day — what you personally did, not your title",
   expansion: "how you found the expansion opportunity and who you brought in",
   cycle_compression: "where the deal was stuck and the first thing you did to unstick it",
   qualification: "the signal that told you to qualify out, and who you aligned with",
@@ -212,6 +226,8 @@ interface ComposeInput {
   question: LikelyQuestion;
   firstCardForRole: boolean;
   target: InterviewTarget | null;
+  /** Career-transition card only: target label + capabilities THIS line verifiably shows. */
+  transition?: { targetLabel: string; themes: string[] };
 }
 
 function situationParts(x: ComposeInput): Part[] {
@@ -221,7 +237,14 @@ function situationParts(x: ComposeInput): Part[] {
   const verb = isCurrentRole(role) ? "I'm" : "I was";
   let context = "";
   if (h.segmentOrTerritory) context += track === "GENERAL" ? ` in ${h.segmentOrTerritory}` : ` covering ${h.segmentOrTerritory}`;
-  if (h.targetPersona && track !== "GENERAL") context += track === "SDR_BDR" ? `, prospecting into ${h.targetPersona}` : `, selling to ${h.targetPersona}`;
+  const personaPhrase: Partial<Record<RoleTrack, string>> = {
+    SDR_BDR: "prospecting into",
+    SALES_DEVELOPMENT_MANAGER: "leading reps who prospect into",
+    SALES_ENABLEMENT: "enabling teams that sell to",
+    REVOPS: "partnering with",
+    SALES_OPS_MANAGEMENT: "partnering with",
+  };
+  if (h.targetPersona && track !== "GENERAL") context += `, ${personaPhrase[track] ?? "selling to"} ${h.targetPersona}`;
   out.push({ text: `${verb} ${article(role.roleTitle)} ${role.roleTitle} at ${role.company}${context}.`, source: "role" });
   if (notes?.situation.trim()) out.push({ text: sentence(notes.situation), source: "notes" });
   else out.push(prompt("the business trigger — what was happening with the account, territory or team, and why it mattered (no confidential customer names)"));
@@ -259,6 +282,19 @@ function taskParts(x: ComposeInput): Part[] {
   } else if (track === "CUSTOMER_SUCCESS") {
     const book = csBookPhrase(role);
     if (book) return [{ text: `I was responsible for ${book}.`, source: "scorecard" }];
+  } else if (track === "SALES_DEVELOPMENT_MANAGER") {
+    const n = sdmOf(role.scopeHeader).teamSize;
+    if (n !== null) return [{ text: `I led a team of ${n} ${n === 1 ? "rep" : "reps"} and owned the team number.`, source: "scorecard" }];
+  } else if (track === "SALES_ENABLEMENT") {
+    const org = enablementOf(role.scopeHeader).supportedOrgSize;
+    if (org) return [{ text: `I was responsible for enabling ${org}.`, source: "scorecard" }];
+  } else if (track === "REVOPS") {
+    const scale = revopsOf(role.scopeHeader).orgOrRevenueScale;
+    if (scale) return [{ text: `I owned the revenue systems for ${scale}.`, source: "scorecard" }];
+  } else if (track === "SALES_OPS_MANAGEMENT") {
+    const so = salesOpsOf(role.scopeHeader);
+    const scope = [so.teamOrOrgSupported, so.territoryQuotaScope].filter(Boolean).join(", ");
+    if (scope) return [{ text: `I ran sales operations for ${scope}.`, source: "scorecard" }];
   } else {
     const labels = role.scopeHeader.general.kpis.filter((k) => k.label.trim() && k.value !== null).map((k) => k.label.trim());
     if (labels.length) return [{ text: `I was accountable for ${listJoin(labels.slice(0, 2))}.`, source: "scorecard" }];
@@ -333,6 +369,16 @@ function resultParts(x: ComposeInput, split: ReturnType<typeof splitBullet>): Pa
   } else if (track === "GENERAL" && firstCardForRole) {
     const k = generalKpiPhrases(role);
     if (k.length) out.push({ text: `The KPIs I tracked: ${k.slice(0, 3).join("; ")}.`, source: "scorecard" });
+  } else if (firstCardForRole && ["SALES_DEVELOPMENT_MANAGER", "SALES_ENABLEMENT", "REVOPS", "SALES_OPS_MANAGEMENT"].includes(track)) {
+    const results = scorecardResults(role, track);
+    if (results) out.push({ text: `Across the role: ${results}.`, source: "scorecard" });
+  }
+  if (question.kind === "career_transition" && x.transition?.themes.length) {
+    // Only capabilities this verified line shows — never a title or metric from the target track.
+    out.push({
+      text: `That's the same ${listJoin(x.transition.themes.slice(0, 3).map((t) => t.toLowerCase()))} a ${x.transition.targetLabel} role depends on.`,
+      source: "bullet",
+    });
   }
 
   if (!/\d/.test(said()) && !notes?.result.trim()) out.push(prompt("the measurable result — a number you can verify, with its period"));
@@ -493,6 +539,37 @@ export function generateStarPrep(resume: ResumeData, target: InterviewTarget | n
     recoveryFor.set(role.id, choice.bulletIndex);
   }
 
+  // Transferable Pivot Mode: when the Target Role Track differs from the most recent role's own
+  // scorecard, ONE card (not already the missed-target card) gets a career-transition question.
+  // Prefer the most recent role's line that shows the most target-track capabilities.
+  const pivot = detectPivot(resume);
+  let transitionCard: Candidate | null = null;
+  let transitionThemes: string[] = [];
+  if (pivot.isPivot && pivot.mostRecentTrack) {
+    const free = picked.filter((c) => recoveryFor.get(c.role.id) !== c.bulletIndex && roleTrackFor(resume, c.role) !== resume.roleTrack);
+    const ranked = free
+      .map((c) => ({ c, themes: themesInText(c.bullet.finalBullet, resume.roleTrack).map((t) => t.label) }))
+      .sort(
+        (a, b) =>
+          Number(b.c.role.id === pivot.mostRecentRoleId) - Number(a.c.role.id === pivot.mostRecentRoleId) ||
+          b.themes.length - a.themes.length ||
+          b.c.score - a.c.score
+      );
+    if (ranked[0]) {
+      transitionCard = ranked[0].c;
+      transitionThemes = ranked[0].themes;
+      notices.push({
+        code: "CAREER_TRANSITION_QUESTION",
+        severity: "info",
+        message: `Your Target Role Track (${trackLabel(resume.roleTrack)}) differs from your most recent role's scorecard (${trackLabel(pivot.mostRecentTrack)}). One card asks the career-transition question, anchored to your verified line from ${transitionCard.role.roleTitle} @ ${transitionCard.role.company}.`,
+      });
+    }
+  }
+  const transitionSpec: QuestionSpec | null =
+    transitionCard && pivot.mostRecentTrack
+      ? careerTransitionQuestion(trackLabel(roleTrackFor(resume, transitionCard.role)), trackLabel(resume.roleTrack), transitionThemes)
+      : null;
+
   // Reading order: most recent role first, then resume order.
   picked.sort((a, b) => a.roleIndex - b.roleIndex || a.bulletIndex - b.bulletIndex);
 
@@ -500,17 +577,22 @@ export function generateStarPrep(resume: ResumeData, target: InterviewTarget | n
   const usedProblems = new Set<string>();
   // Reserve the forced question so no other card takes a duplicate kind first.
   if (recoveryFor.size) used.add("missed_target_recovery");
+  if (transitionSpec) used.add("career_transition");
   const seenRole = new Set<string>();
   const cards = picked.map((c) => {
     const o = owner.get(c.role.id);
     const notes = o && o.bulletIndex === c.bulletIndex ? c.role.interviewStarNotes ?? null : null;
     const story = `${c.bullet.finalBullet} ${c.bullet.confirmedWin?.action ?? ""} ${c.bullet.confirmedWin?.category ?? ""} ${notesText(notes ?? undefined)}`;
-    const forced = recoveryFor.get(c.role.id) === c.bulletIndex ? MISSED_TARGET : undefined;
+    const isTransition = transitionSpec !== null && c === transitionCard;
+    const forced = recoveryFor.get(c.role.id) === c.bulletIndex ? MISSED_TARGET : isTransition ? transitionSpec : undefined;
     const question = chooseQuestion(c.track, story, used, target, forced, usedProblems);
     const first = !seenRole.has(c.role.id);
     seenRole.add(c.role.id);
     return composeCard(
-      { resume, role: c.role, track: c.track, bullet: c.bullet, notes, question, firstCardForRole: first, target },
+      {
+        resume, role: c.role, track: c.track, bullet: c.bullet, notes, question, firstCardForRole: first, target,
+        ...(isTransition ? { transition: { targetLabel: trackLabel(resume.roleTrack), themes: transitionThemes } } : {}),
+      },
       c.bulletIndex,
       notes ? (o!.matched ? "matched" : "unverified_match") : "none",
     );
