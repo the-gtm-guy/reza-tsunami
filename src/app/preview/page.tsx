@@ -17,6 +17,7 @@ import { TEMPLATE_COMPONENTS } from "../../components/templates";
 import { TailorPanel } from "../../components/editor/TailorPanel";
 import { Tab4AtsAuditExport } from "../../components/editor/Tab4AtsAuditExport";
 import { Tab5LinkedInSync } from "../../components/editor/Tab5LinkedInSync";
+import { Tab6StarInterviewPrep } from "../../components/editor/Tab6StarInterviewPrep";
 import type { TargetCompanyProfile } from "../../lib/target/schema";
 import { Tab1MyProfileEditor } from "../../components/editor/Tab1MyProfileEditor";
 
@@ -88,7 +89,7 @@ export default function PreviewPage() {
 
 function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => void }) {
   const [resume, setResume] = useState<ResumeData>(initial);
-  // Analyzed target (Tab 2) is shared with Tab 4 (keyword coverage) and Tab 5 (LinkedIn prioritization).
+  // Analyzed target (Tab 2) is shared with Tab 4 (keyword coverage), Tab 5 (LinkedIn prioritization) and Tab 6 (interview question framing).
   const [targetProfile, setTargetProfile] = useState<TargetCompanyProfile | null>(null);
 
   // Global "Mask Raw Dollar Quotas" for current roles. It only ADDS masking on top of each
@@ -317,6 +318,9 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
 
           {/* LinkedIn copy lives only in Tab 5 state: it is never part of ResumeData or the downloads. */}
           <Tab5LinkedInSync resume={resume} maskCurrent={maskCurrent} targetProfile={targetProfile} />
+
+          {/* Private STAR prep: reads interview notes + unmasked numbers; never feeds the resume, downloads or LinkedIn. */}
+          <Tab6StarInterviewPrep resume={resume} targetProfile={targetProfile} />
         </section>
 
         {/* ------------------------------ live paper ------------------------------ */}

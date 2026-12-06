@@ -1,0 +1,142 @@
+/**
+ * PRIVATE, UNMASKED scorecard for the brag book and the STAR scripts. Every figure is the
+ * candidate's own Tab 1 entry, with its KPI, unit and period kept together. Below-quota AE years
+ * are always kept, and CS NRR is never shown without GRR (a missing partner is shown as "—").
+ */
+import type { ResumeData, WorkExperienceEntry, RoleTrack } from "../schema/resumeSchema.ts";
+import { buildScopeHeader, formatUsdCompact } from "../resume/scopeHeader.ts";
+import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
+import type { ScorecardRow } from "./types.ts";
+
+const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(1))}%`;
+
+/** Fiscal-year sort key: "FY25" -> 2025, "2024" -> 2024, "H2 2025" -> 2025; unknown -> -1. */
+export function fiscalYearKey(label: string): number {
+  const four = /(?:19|20)\d{2}/.exec(label);
+  if (four) return Number(four[0]);
+  const two = /\bFY\s?'?(\d{2})\b/i.exec(label);
+  return two ? 2000 + Number(two[1]) : -1;
+}
+
+export interface AeYear {
+  fiscalYear: string;
+  attainmentPct: number | null;
+  closedAmount: number | null;
+  quotaAmount: number | null;
+}
+
+/** All AE years, most recent first. Below-quota years are kept. */
+export function aeYears(e: WorkExperienceEntry): AeYear[] {
+  return [...e.scopeHeader.ae.multiYearAttainment]
+    .filter((y) => y.fiscalYear.trim())
+    .sort((a, b) => fiscalYearKey(b.fiscalYear) - fiscalYearKey(a.fiscalYear));
+}
+
+/** "127% ($3.1M closed on a $2.45M quota)" — only the parts the candidate entered. */
+export function aeYearPhrase(y: AeYear): string {
+  const money =
+    y.closedAmount !== null && y.quotaAmount !== null
+      ? `${formatUsdCompact(y.closedAmount)} closed on a ${formatUsdCompact(y.quotaAmount)} quota`
+      : y.closedAmount !== null
+        ? `${formatUsdCompact(y.closedAmount)} closed`
+        : y.quotaAmount !== null
+          ? `on a ${formatUsdCompact(y.quotaAmount)} quota`
+          : "";
+  if (y.attainmentPct !== null) return money ? `${pct(y.attainmentPct)} (${money})` : pct(y.attainmentPct);
+  return money;
+}
+
+export function belowQuotaYears(e: WorkExperienceEntry): AeYear[] {
+  return aeYears(e).filter((y) => y.attainmentPct !== null && y.attainmentPct < 100);
+}
+
+/** Paired CS rates: "112% NRR and 94% GRR". Null when neither was supplied. */
+export function csRatesPhrase(e: WorkExperienceEntry): { text: string; paired: boolean } | null {
+  const { nrrPct, grrPct } = e.scopeHeader.cs;
+  if (nrrPct === null && grrPct === null) return null;
+  if (nrrPct !== null && grrPct !== null) return { text: `${pct(nrrPct)} NRR and ${pct(grrPct)} GRR`, paired: true };
+  return { text: nrrPct !== null ? `${pct(nrrPct)} NRR` : `${pct(grrPct as number)} GRR`, paired: false };
+}
+
+export function csBookPhrase(e: WorkExperienceEntry): string {
+  const { bookSizeArr, accountCount } = e.scopeHeader.cs;
+  if (bookSizeArr !== null && accountCount !== null) return `a ${formatUsdCompact(bookSizeArr)} ARR book across ${accountCount} accounts`;
+  if (bookSizeArr !== null) return `a ${formatUsdCompact(bookSizeArr)} ARR book`;
+  if (accountCount !== null) return `a book of ${accountCount} accounts`;
+  return "";
+}
+
+export function sdrQuotaPhrase(e: WorkExperienceEntry): string {
+  const s = e.scopeHeader.sdr;
+  if (s.sqoOrMeetingAttainmentPct === null) return "";
+  const period = s.attainmentPeriodLabel || (s.attainmentCadence === "ANNUAL" ? "annual" : "quarterly");
+  const metric = s.quotaMetric || "SQO/meeting";
+  return `${pct(s.sqoOrMeetingAttainmentPct)} of my ${period} ${metric} quota`;
+}
+
+export function sdrPipelinePhrase(e: WorkExperienceEntry): string {
+  const s = e.scopeHeader.sdr;
+  if (s.pipelineSourcedUsd === null) return "";
+  const window = s.pipelineWindowLabel ? ` (${s.pipelineWindowLabel.toLowerCase()})` : "";
+  return `${formatUsdCompact(s.pipelineSourcedUsd)} in qualified pipeline sourced${window}`;
+}
+
+export function generalKpiPhrases(e: WorkExperienceEntry): string[] {
+  return e.scopeHeader.general.kpis
+    .filter((k) => k.label.trim() && k.value !== null)
+    .map((k) => {
+      const unit = k.unit.trim();
+      const value = unit === "%" ? `${k.value}%` : unit === "USD" ? formatUsdCompact(k.value as number) : `${k.value}${unit ? ` ${unit}` : ""}`;
+      return `${k.label.trim()}: ${value}${k.period.trim() ? ` (${k.period.trim()})` : ""}`;
+    });
+}
+
+/** The role's Scope & Attainment line, UNMASKED (private brag book only). */
+export function unmaskedScorecardLine(resume: ResumeData, e: WorkExperienceEntry): string {
+  return buildScopeHeader(e.scopeHeader, roleTrackFor(resume, e), { mask: false }).text;
+}
+
+export function buildScorecard(resume: ResumeData): ScorecardRow[] {
+  const rows: ScorecardRow[] = [];
+  for (const e of resume.workExperience) {
+    const track: RoleTrack = roleTrackFor(resume, e);
+    const base = { roleId: e.id, role: e.roleTitle, company: e.company, dates: dateRange(e), track };
+    const add = (metric: string, value: string, period = "") => {
+      if (value) rows.push({ ...base, metric, period, value });
+    };
+    const h = e.scopeHeader;
+    add("Segment / territory", h.segmentOrTerritory);
+    add("Buyer persona", h.targetPersona);
+    add("Deal size / book summary", h.dealSizeOrBookSummary);
+    if (track === "ACCOUNT_EXECUTIVE") {
+      for (const y of aeYears(e)) add("Quota attainment", aeYearPhrase(y), y.fiscalYear);
+      if (h.ae.acv !== null) add("Average ACV", formatUsdCompact(h.ae.acv));
+      if (h.ae.winRate !== null) add("Win rate", pct(h.ae.winRate));
+      add("Sales cycle", h.ae.salesCycleLength);
+      add("Rank / Club", h.ae.rankOrClub);
+      add("Methodologies (role-level)", h.ae.methodologies.join(", "));
+      add("Tools (role-level)", h.ae.tools.join(", "));
+    } else if (track === "SDR_BDR") {
+      const s = h.sdr;
+      if (s.sqoOrMeetingAttainmentPct !== null) add(`${s.quotaMetric || "SQO/Meeting"} quota attainment`, pct(s.sqoOrMeetingAttainmentPct), s.attainmentPeriodLabel || s.attainmentCadence.toLowerCase());
+      if (s.pipelineSourcedUsd !== null) add("Qualified pipeline sourced", formatUsdCompact(s.pipelineSourcedUsd), s.pipelineWindowLabel);
+      add("Outbound stack (role-level)", s.outboundMotionTags.join(", "));
+    } else if (track === "CUSTOMER_SUCCESS") {
+      const c = h.cs;
+      if (c.bookSizeArr !== null) add("Book ARR", formatUsdCompact(c.bookSizeArr));
+      if (c.accountCount !== null) add("Accounts", String(c.accountCount));
+      if (c.nrrPct !== null || c.grrPct !== null) add("NRR / GRR (paired)", `${c.nrrPct !== null ? pct(c.nrrPct) : "—"} NRR / ${c.grrPct !== null ? pct(c.grrPct) : "—"} GRR`);
+      if (c.logoChurnPct !== null) add("Logo churn", pct(c.logoChurnPct));
+      if (c.expansionArr !== null) add("Expansion ARR", formatUsdCompact(c.expansionArr));
+      add("Scalable systems (role-level)", c.scalableSystems.join(", "));
+      add("Tools (role-level)", c.tools.join(", "));
+    } else {
+      for (const k of h.general.kpis) {
+        if (!k.label.trim() || k.value === null) continue;
+        const unit = k.unit.trim();
+        add(k.label.trim(), unit === "%" ? `${k.value}%` : unit === "USD" ? formatUsdCompact(k.value) : `${k.value}${unit ? ` ${unit}` : ""}`, k.period.trim());
+      }
+    }
+  }
+  return rows;
+}
