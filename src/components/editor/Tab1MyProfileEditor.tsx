@@ -3,19 +3,14 @@
 import React, { useMemo, useState } from "react";
 import {
   AE_METHODOLOGIES,
-  AE_TOOLS,
   CS_SCALABLE_SYSTEMS,
-  CS_TOOLS,
   GENERAL_KPI_UNIT_SUGGESTIONS,
   RESUME_BULLET_FRAMEWORKS,
   ROLE_TRACKS,
-  SDR_STACK_TAGS,
   createEmptyWorkExperience,
   formatScopeHeaderLines,
   type AeMethodology,
-  type AeTool,
   type CsScalableSystem,
-  type CsTool,
   type ResumeBullet,
   type ResumeBulletFramework,
   type ResumeData,
@@ -32,8 +27,13 @@ import type { ImportedDateWarning } from "../../lib/import/resumeParser";
 import { CommercialGuardrailPanel } from "./CommercialGuardrailPanel";
 import { ResumeImportCard } from "./ResumeImportCard";
 import { NewTrackScorecardFields, isNewTrack } from "./NewTrackScorecardFields";
+import { RoleToolPicker } from "./RoleToolPicker";
+import { TargetToolSelector } from "./TargetToolSelector";
+import type { TargetCompanyProfile } from "../../lib/target/schema";
+import { addSkillEntry, removeSkillEntry } from "../../lib/resume/toolSync";
 import {
   ROLE_TRACK_META,
+  SDR_MOTION_TAGS,
   retargetResume,
   scorecardSuggestionFor,
   setRoleScorecard,
@@ -46,6 +46,8 @@ import { bridgeLabel } from "../../lib/resume/pivot";
 export interface Tab1MyProfileEditorProps {
   value: ResumeData;
   onChange: (updated: ResumeData) => void;
+  /** Analyzed target (Tab 2): ranks the verified tools in the Skills section against the job. */
+  targetProfile?: TargetCompanyProfile | null;
 }
 
 /**
@@ -68,7 +70,10 @@ function toggleArrayItem<T extends string>(list: T[], item: T): T[] {
 export function Tab1MyProfileEditor({
   value,
   onChange,
+  targetProfile = null,
 }: Tab1MyProfileEditorProps) {
+  const [skillDraft, setSkillDraft] = useState("");
+  const [skillError, setSkillError] = useState("");
   const [openStarVaultIds, setOpenStarVaultIds] = useState<
     Record<string, boolean>
   >({});
@@ -907,10 +912,10 @@ export function Tab1MyProfileEditor({
 
                       <div>
                         <span className="block text-xs font-medium text-slate-700">
-                          Outbound Motion & Stack Tags
+                          Outbound Motion Tags
                         </span>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {SDR_STACK_TAGS.map((tag) => {
+                          {SDR_MOTION_TAGS.map((tag) => {
                             const active =
                               exp.scopeHeader.sdr.outboundMotionTags.includes(
                                 tag
@@ -919,6 +924,7 @@ export function Tab1MyProfileEditor({
                               <button
                                 key={tag}
                                 type="button"
+                                aria-pressed={active}
                                 onClick={() =>
                                   updateExperience(exp.id, (curr) => ({
                                     ...curr,
@@ -936,7 +942,7 @@ export function Tab1MyProfileEditor({
                                     },
                                   }))
                                 }
-                                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                                   active
                                     ? "border-slate-900 bg-slate-900 text-white"
                                     : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
@@ -1447,46 +1453,6 @@ export function Tab1MyProfileEditor({
                             })}
                           </div>
                         </div>
-
-                        <div>
-                          <span className="block text-xs font-medium text-slate-700">
-                            Revenue Intelligence & CRM Tools
-                          </span>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {AE_TOOLS.map((tool) => {
-                              const active =
-                                exp.scopeHeader.ae.tools.includes(tool);
-                              return (
-                                <button
-                                  key={tool}
-                                  type="button"
-                                  onClick={() =>
-                                    updateExperience(exp.id, (curr) => ({
-                                      ...curr,
-                                      scopeHeader: {
-                                        ...curr.scopeHeader,
-                                        ae: {
-                                          ...curr.scopeHeader.ae,
-                                          tools: toggleArrayItem<AeTool>(
-                                            curr.scopeHeader.ae.tools,
-                                            tool
-                                          ),
-                                        },
-                                      },
-                                    }))
-                                  }
-                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                                    active
-                                      ? "border-slate-900 bg-slate-900 text-white"
-                                      : "border-slate-300 bg-white text-slate-700"
-                                  }`}
-                                >
-                                  {tool}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
                       </div>
                     </div>
                   )}
@@ -1715,49 +1681,16 @@ export function Tab1MyProfileEditor({
                             })}
                           </div>
                         </div>
-
-                        <div>
-                          <span className="block text-xs font-medium text-slate-700">
-                            CS Platforms & Tools
-                          </span>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {CS_TOOLS.map((tool) => {
-                              const active =
-                                exp.scopeHeader.cs.tools.includes(tool);
-                              return (
-                                <button
-                                  key={tool}
-                                  type="button"
-                                  onClick={() =>
-                                    updateExperience(exp.id, (curr) => ({
-                                      ...curr,
-                                      scopeHeader: {
-                                        ...curr.scopeHeader,
-                                        cs: {
-                                          ...curr.scopeHeader.cs,
-                                          tools: toggleArrayItem<CsTool>(
-                                            curr.scopeHeader.cs.tools,
-                                            tool
-                                          ),
-                                        },
-                                      },
-                                    }))
-                                  }
-                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                                    active
-                                      ? "border-slate-900 bg-slate-900 text-white"
-                                      : "border-slate-300 bg-white text-slate-700"
-                                  }`}
-                                >
-                                  {tool}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
                       </div>
                     </div>
                   )}
+
+                  {/* Tools used in this role: any track, recommended quick-picks, searchable catalog, custom tools */}
+                  <RoleToolPicker
+                    entry={exp}
+                    track={effectiveTrack}
+                    onChange={(updater) => updateExperience(exp.id, updater)}
+                  />
 
                   {/* Live ATS Plain-Text Preview of the Rendered Scope Header */}
                   <div className="mt-3 rounded border border-slate-200 bg-white px-3 py-2">
@@ -2133,6 +2066,93 @@ export function Tab1MyProfileEditor({
               </article>
             );
           })}
+
+          {/* Skills: plain list plus the target-job tool selector (verified tools only) */}
+          <section
+            id="skills-section"
+            aria-labelledby="skills-heading"
+            data-testid="skills-section"
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <h3 id="skills-heading" className="text-base font-bold text-slate-900">
+              Skills
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Printed as one plain comma-separated line. Tools belong here and next to action verbs in your bullets,
+              never in the Scope &amp; Attainment Header.
+            </p>
+
+            <div className="mt-3 flex min-w-0 flex-wrap gap-1.5" data-testid="skills-list">
+              {value.skills.length === 0 ? (
+                <span className="text-xs text-slate-500">No skills yet.</span>
+              ) : (
+                value.skills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 bg-slate-50 py-1 pl-2.5 pr-1.5 text-[11px] font-medium text-slate-800"
+                  >
+                    {skill}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${skill} from Skills`}
+                      onClick={() => onChange(removeSkillEntry(value, skill))}
+                      className="shrink-0 whitespace-nowrap rounded-full px-1 leading-none text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                id="skills-add-input"
+                type="text"
+                value={skillDraft}
+                onChange={(e) => {
+                  setSkillDraft(e.target.value);
+                  setSkillError("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  const res = addSkillEntry(value, skillDraft);
+                  if (res.ok) {
+                    onChange(res.resume);
+                    setSkillDraft("");
+                    setSkillError("");
+                  } else setSkillError(res.reason);
+                }}
+                aria-label="Add a skill"
+                placeholder="Add a skill, method or certification keyword"
+                className="min-w-0 flex-1 basis-56 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const res = addSkillEntry(value, skillDraft);
+                  if (res.ok) {
+                    onChange(res.resume);
+                    setSkillDraft("");
+                    setSkillError("");
+                  } else setSkillError(res.reason);
+                }}
+                className="shrink-0 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                + Add skill
+              </button>
+            </div>
+            {skillError && (
+              <p role="alert" className="mt-1 text-[11px] font-medium text-rose-700">
+                {skillError}
+              </p>
+            )}
+
+            <div className="mt-4">
+              <TargetToolSelector resume={value} onChange={onChange} targetProfile={targetProfile} />
+            </div>
+          </section>
         </div>
       </div>
     </div>

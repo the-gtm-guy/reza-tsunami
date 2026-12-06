@@ -288,7 +288,7 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
             <details id="tab-1-panel" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" open>
               <summary className="cursor-pointer text-sm font-semibold">Tab 1 — My Profile editor</summary>
               <div className="mt-3">
-                <Tab1MyProfileEditor value={resume} onChange={setResume} />
+                <Tab1MyProfileEditor value={resume} onChange={setResume} targetProfile={targetProfile} />
               </div>
             </details>
           </TabPane>

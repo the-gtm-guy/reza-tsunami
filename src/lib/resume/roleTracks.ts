@@ -15,6 +15,7 @@ import {
   type ScopeHeader,
   type WorkExperienceEntry,
 } from "../schema/resumeSchema.ts";
+import { dedupeToolsCi } from "./toolCatalog.ts";
 
 export interface RoleTrackMeta {
   /** Display name, e.g. "Sales Development Manager". */
@@ -220,7 +221,27 @@ export interface ScorecardTags {
   tools: string[];
 }
 
+/**
+ * Products that live in a track's stack array but are motions, not tools (SDR `outboundMotionTags`).
+ * Excluded wherever the app lists "tools" (picker, Skills sync); still returned by scorecardTagsFor
+ * so existing consumers keep their behavior.
+ */
+export const SDR_MOTION_TAGS = ["Intent Triggers", "Waterfall Enrichment"] as const;
+export const NON_PRODUCT_STACK_TAGS: readonly string[] = SDR_MOTION_TAGS;
+
+/**
+ * The role's own selected methods and tools. `tools` is the union of the track's legacy typed
+ * array and `scopeHeader.roleTools` (the any-track picker), alias-normalized and de-duplicated
+ * case-insensitively. Identical to the pre-catalog result when `roleTools` is absent.
+ */
 export function scorecardTagsFor(scope: ScopeHeader, track: RoleTrack): ScorecardTags {
+  const base = legacyScorecardTags(scope, track);
+  const extra = scope.roleTools ?? [];
+  if (!extra.length) return base;
+  return { methods: base.methods, tools: dedupeToolsCi([...base.tools, ...extra]) };
+}
+
+function legacyScorecardTags(scope: ScopeHeader, track: RoleTrack): ScorecardTags {
   switch (track) {
     case "ACCOUNT_EXECUTIVE":
       return { methods: [...scope.ae.methodologies], tools: [...scope.ae.tools] };

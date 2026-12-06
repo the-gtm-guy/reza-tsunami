@@ -11,13 +11,17 @@ import {
   SDR_STACK_TAGS,
 } from "../schema/resumeSchema.ts";
 import { containsTerm } from "../tailor/target.ts";
+import { detectTools, findCatalogTool } from "../resume/toolCatalog.ts";
 
 export const METHODOLOGIES: readonly string[] = AE_METHODOLOGIES;
 
 /**
- * Product / methodology names recognised inside the candidate's own text. Matched CASE-SENSITIVELY
- * on word boundaries: "finance-trigger outreach" is not the product Outreach, "a catalyst" is not
- * Catalyst. Only names the candidate actually wrote count; nothing is inferred.
+ * Product / methodology names recognised inside the candidate's own text that are NOT in the
+ * shared tool catalog (methodologies, scalable systems and a few extra products). Matched
+ * CASE-SENSITIVELY on word boundaries: "finance-trigger outreach" is not the product Outreach, "a
+ * catalyst" is not Catalyst. Catalog tools (src/lib/resume/toolCatalog.ts) are detected separately
+ * with the shared context-aware matcher, so common words such as "slack", "notion", "close" or
+ * "make" are never read as products. Only names the candidate actually wrote count.
  */
 export const PRODUCT_VOCABULARY: readonly string[] = [
   ...new Set([
@@ -28,34 +32,29 @@ export const PRODUCT_VOCABULARY: readonly string[] = [
     ...CS_SCALABLE_SYSTEMS,
     ...NEW_TRACK_TOOLS,
     "Excel",
-    "Tableau",
-    "Looker",
     "Snowflake",
     "Python",
     "dbt",
-    "Marketo",
     "Pardot",
-    "ZoomInfo",
-    "LinkedIn Sales Navigator",
-    "Sales Navigator",
-    "6sense",
-    "Demandbase",
     "Chorus",
     "Zendesk",
-    "Jira",
     "Asana",
-    "Notion",
   ]),
-];
+].filter((name) => !findCatalogTool(name));
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Tools / methodologies the text names, in vocabulary order. Case-sensitive, word-bounded. */
+/**
+ * Tools / methodologies the text names: catalog tools first (canonical spelling, alias-resolved,
+ * context-guarded), then the remaining vocabulary. Whole-value strings such as a Skills entry
+ * ("Notion") resolve through the alias map.
+ */
 export function toolsIn(text: string): string[] {
   const t = text ?? "";
-  return PRODUCT_VOCABULARY.filter((name) =>
+  const legacy = PRODUCT_VOCABULARY.filter((name) =>
     new RegExp(`(?<![\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "u").test(t)
   ).filter((name, _i, all) => !all.some((o) => o !== name && o.includes(name) && new RegExp(esc(o)).test(t)));
+  return [...detectTools(t), ...legacy];
 }
 
 /** Lower-case word sequence (letters/digits only) used by the verbatim guard. */

@@ -6,6 +6,7 @@ import {
   SDR_STACK_TAGS,
 } from "../schema/resumeSchema.ts";
 import type { TargetJobInput } from "../tailor/contract.ts";
+import { TOOL_NAMES, countToolMentions, findCatalogTool } from "../resume/toolCatalog.ts";
 import { detectAtsPlatform } from "./atsDetect.ts";
 import {
   TargetCompanyProfileSchema,
@@ -26,6 +27,8 @@ interface TermSpec {
   defaultTier: 1 | 2 | 3;
   category: TargetKeywordCategory;
   aliases?: readonly string[];
+  /** A shared-catalog tool: counted with the context-guarded detector (aliases included). */
+  catalog?: boolean;
 }
 
 const TERM_SPECS: readonly TermSpec[] = [
@@ -74,7 +77,9 @@ const TERM_SPECS: readonly TermSpec[] = [
   { term: "Salesforce Certified Administrator", acronym: "SCA", defaultTier: 1, category: "certification" },
   { term: "Six Sigma Black Belt", acronym: "LSSBB", defaultTier: 1, category: "certification" },
 
-  // Tools & Methodologies (Tier 1)
+  // Tools & Methodologies (Tier 1). Catalog tools (src/lib/resume/toolCatalog.ts) are detected with
+  // the shared context-aware matcher so ordinary words ("close deals", "the notion of", "make
+  // progress") are never read as Close CRM / Notion / Make; the rest keep the original matching.
   ...[
     ...new Set([
       ...SDR_STACK_TAGS,
@@ -82,25 +87,14 @@ const TERM_SPECS: readonly TermSpec[] = [
       ...AE_TOOLS,
       ...CS_TOOLS,
       ...CS_SCALABLE_SYSTEMS,
-      "Tableau",
-      "Looker",
+      ...TOOL_NAMES,
       "Snowflake",
       "Python",
       "Excel",
       "dbt",
-      "Marketo",
       "Pardot",
-      "ZoomInfo",
-      "6sense",
-      "Demandbase",
-      "LinkedIn Sales Navigator",
-      "Highspot",
-      "Seismic",
       "Zendesk",
-      "Jira",
       "Confluence",
-      "Power BI",
-      "Zapier",
       "Workato",
       "TypeScript",
       "React",
@@ -112,10 +106,11 @@ const TERM_SPECS: readonly TermSpec[] = [
     ]),
   ].map(
     (name): TermSpec => ({
-      term: name,
+      term: findCatalogTool(name)?.name ?? name,
       acronym: "",
       defaultTier: 1,
       category: "tool",
+      catalog: !!findCatalogTool(name),
     }),
   ),
 
@@ -410,11 +405,13 @@ export function extractThreeTierKeywords(
 
     for (const name of names) {
       const shortAcronym = name === spec.acronym && name.length <= 4 && /^[A-Z0-9/&]+$/.test(name);
-      const c = countWholePhrase(combinedText, name, shortAcronym);
+      const countIn = (t: string) =>
+        spec.catalog ? countToolMentions(t, name) : countWholePhrase(t, name, shortAcronym);
+      const c = countIn(combinedText);
       if (c === 0) continue;
       totalCount += c;
       for (const block of blocks) {
-        if (countWholePhrase(block.text, name, shortAcronym) > 0) {
+        if (countIn(block.text) > 0) {
           if (block.sectionTier === 1) seenInTier1 = true;
           else if (block.sectionTier === 2) seenInTier2 = true;
           else seenInTier3 = true;
@@ -464,12 +461,15 @@ export function extractThreeTierKeywords(
         continue;
       }
       if (!/^(?:\.?[\p{L}])[\p{L}\p{N} +#./&-]*$/u.test(item)) continue;
+      // An explicit list item is a whole value: resolve catalog aliases ("ChiliPiper", "Close",
+      // "Sales Nav") to the canonical tool so variants never create duplicate keywords.
+      const cat = findCatalogTool(item);
       upsert({
-        term: item,
+        term: cat?.name ?? item,
         acronym: "",
         tier: block.sectionTier,
-        category: block.sectionTier === 1 ? "hard_skill" : block.sectionTier === 3 ? "domain" : "competency",
-        occurrences: Math.max(1, countWholePhrase(jdText, item)),
+        category: cat ? "tool" : block.sectionTier === 1 ? "hard_skill" : block.sectionTier === 3 ? "domain" : "competency",
+        occurrences: Math.max(1, cat ? countToolMentions(jdText, cat.name) : countWholePhrase(jdText, item)),
       });
     }
   }

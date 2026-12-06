@@ -3,13 +3,9 @@
 import React from "react";
 import {
   ENABLEMENT_PROGRAMS,
-  ENABLEMENT_TOOLS,
   REVOPS_REMIT,
-  REVOPS_TOOLS,
   SALES_OPS_REMIT,
-  SALES_OPS_TOOLS,
   SDM_PROGRAMS,
-  SDM_TOOLS,
   emptyEnablementScope,
   emptyRevOpsScope,
   emptySalesOpsScope,
@@ -22,8 +18,8 @@ import {
  * Scorecard editors for the four 2026.2 tracks (Sales Development Manager, Sales Enablement,
  * RevOps, Sales Operations Management). Every field is optional and starts blank — nothing is
  * pre-filled, so candidates with partial records or non-quota history are never blocked.
- * Role-level programs / remits / tools are toggles (they feed Skills, LinkedIn and STAR prep,
- * not the resume header).
+ * Role-level programs / remits are toggles (they feed Skills, LinkedIn and STAR prep, not the
+ * resume header). Tools are picked once per role, on any track, with RoleToolPicker.
  */
 
 type Group = "sdm" | "enablement" | "revops" | "salesOps";
@@ -66,7 +62,6 @@ export const NEW_TRACK_SPECS: Partial<Record<RoleTrack, TrackSpec>> = {
     ],
     tags: [
       { key: "programsAndCoaching", label: "Programs & Coaching", options: SDM_PROGRAMS },
-      { key: "tools", label: "Tools", options: SDM_TOOLS },
     ],
     maskNote: "Mask Raw Dollar Quotas hides the team pipeline $. Team size, attainment %, % of reps at quota, ramp time and SQO conversion stay visible.",
   },
@@ -81,7 +76,6 @@ export const NEW_TRACK_SPECS: Partial<Record<RoleTrack, TrackSpec>> = {
     ],
     tags: [
       { key: "programsBuilt", label: "Programs Built", options: ENABLEMENT_PROGRAMS },
-      { key: "tools", label: "Tools", options: ENABLEMENT_TOOLS },
     ],
     maskNote: "Mask Raw Dollar Quotas withholds any raw $ figure typed in these fields. Org size, ramp-time cut, adoption % and win-rate lift stay visible.",
   },
@@ -96,7 +90,6 @@ export const NEW_TRACK_SPECS: Partial<Record<RoleTrack, TrackSpec>> = {
     ],
     tags: [
       { key: "coreRemit", label: "Core Remit", options: REVOPS_REMIT },
-      { key: "tools", label: "Tools", options: REVOPS_TOOLS },
     ],
     maskNote: "Mask Raw Dollar Quotas drops raw ARR $ clauses (for example \"$40M ARR\") but keeps GTM headcount, forecast accuracy, conversion lift and efficiency gains.",
   },
@@ -111,7 +104,6 @@ export const NEW_TRACK_SPECS: Partial<Record<RoleTrack, TrackSpec>> = {
     ],
     tags: [
       { key: "coreRemit", label: "Core Remit", options: SALES_OPS_REMIT },
-      { key: "tools", label: "Tools", options: SALES_OPS_TOOLS },
     ],
     maskNote: "Mask Raw Dollar Quotas drops raw quota / ARR $ totals but keeps the org supported, forecast accuracy, SLA turnaround and planning scope.",
   },

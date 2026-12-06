@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { buildScopeHeader } from "../resume/scopeHeader.ts";
+import { sanitizeToolList } from "../resume/toolCatalog.ts";
 
 /**
  * 2026–2027 Scorecard-First Canonical Resume Schema
@@ -421,6 +422,16 @@ export const ScopeHeaderSchema = z.object({
   enablement: EnablementScopeFieldsSchema.optional(),
   revops: RevOpsScopeFieldsSchema.optional(),
   salesOps: SalesOpsScopeFieldsSchema.optional(),
+
+  /**
+   * Tools the candidate selected for THIS role on ANY track (preset catalog tools and custom
+   * entries; see lib/resume/toolCatalog.ts). Verified evidence for this role only: they feed
+   * tailoring Gate 1, Skills sync, LinkedIn pinned skills and STAR prep, and are never rendered in
+   * the Scope & Attainment Header. OPTIONAL with no default so saved drafts and fixtures that
+   * predate it parse to exactly the same object. The track-specific `tools` / stack-tag arrays
+   * above stay readable; `scorecardTagsFor` returns the union.
+   */
+  roleTools: z.preprocess(sanitizeToolList, z.array(z.string().trim().min(1).max(40)).max(40)).optional(),
 });
 export type ScopeHeader = z.infer<typeof ScopeHeaderSchema>;
 
