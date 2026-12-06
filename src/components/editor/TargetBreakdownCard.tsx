@@ -29,7 +29,7 @@ export function TargetBreakdownCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+          <h4 className="text-sm font-bold text-slate-900">
             Target Role &amp; Company Breakdown
           </h4>
           {targetJobTitle && (

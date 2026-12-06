@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import type {
   GuardrailFinding,
   GuardrailScanResult,
@@ -28,6 +28,9 @@ export function CommercialGuardrailPanel({
   const { scorecardReadinessPct, totalWarnings, totalTips, findings } =
     scanResult;
 
+  // Starts open only when there is something to act on; the user's own toggle wins afterwards.
+  const [open, setOpen] = useState(findings.length > 0);
+
   const scoreBadgeColor =
     totalWarnings > 0
       ? "bg-amber-100 text-amber-900 border-amber-300"
@@ -38,74 +41,94 @@ export function CommercialGuardrailPanel({
   return (
     <aside
       aria-label="Real-Time Commercial Guardrail Scanner"
-      className="rounded-xl border border-slate-200 bg-white shadow-sm"
+      data-testid="guardrail-bar"
+      className="w-full min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm"
     >
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <h3 className="text-sm font-semibold tracking-tight text-slate-900">
+      <details
+        open={open}
+        onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
+        {/* Summary bar: readiness, warnings and tips side by side on one compact strip */}
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500"
+            />
+            <span className="text-sm font-semibold tracking-tight text-slate-900">
               Commercial Guardrail Scanner
-            </h3>
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-              {isSubAgentRunning ? "Sub-Agent Auditing…" : "Live Fast-Pass"}
             </span>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-500">
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+              {isSubAgentRunning ? "Sub-agent auditing…" : "Live fast-pass"}
+            </span>
+          </span>
+
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+            <span
+              data-testid="guardrail-readiness"
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 font-semibold ${scoreBadgeColor}`}
+            >
+              Scorecard Readiness:
+              <span className="text-sm font-bold">{scorecardReadinessPct}%</span>
+            </span>
+            <span
+              data-testid="guardrail-warnings"
+              className="whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1"
+            >
+              <span className="font-semibold text-amber-700">{totalWarnings}</span>{" "}
+              <span className="text-slate-600">
+                Actionable {totalWarnings === 1 ? "Warning" : "Warnings"}
+              </span>
+            </span>
+            <span
+              data-testid="guardrail-tips"
+              className="whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1"
+            >
+              <span className="font-semibold text-sky-700">{totalTips}</span>{" "}
+              <span className="text-slate-600">
+                Credibility {totalTips === 1 ? "Tip" : "Tips"}
+              </span>
+            </span>
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-slate-600 underline">
+              {open ? "Hide details" : "Show details"}
+            </span>
+          </span>
+        </summary>
+
+        <div className="border-t border-slate-100">
+          <p className="px-4 pt-3 text-xs text-slate-500">
             Flags unanchored activity volume, missing retention/attainment pairs,
             and resume STAR leaks. Zero fabricated metrics.
           </p>
-        </div>
 
-        <div
-          className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${scoreBadgeColor}`}
-        >
-          <span>Scorecard Readiness:</span>
-          <span className="text-sm font-bold">{scorecardReadinessPct}%</span>
-        </div>
-      </div>
-
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 divide-x divide-slate-100 border-b border-slate-100 bg-slate-50/70 text-center text-xs">
-        <div className="py-2.5">
-          <span className="font-semibold text-amber-700">{totalWarnings}</span>{" "}
-          <span className="text-slate-600">
-            Actionable {totalWarnings === 1 ? "Warning" : "Warnings"}
-          </span>
-        </div>
-        <div className="py-2.5">
-          <span className="font-semibold text-sky-700">{totalTips}</span>{" "}
-          <span className="text-slate-600">
-            Credibility {totalTips === 1 ? "Tip" : "Tips"}
-          </span>
-        </div>
-      </div>
-
-      {/* Findings List */}
-      <div className="max-h-[540px] space-y-3 overflow-y-auto p-4">
-        {findings.length === 0 ? (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900">
-            <p className="font-semibold">
-              All Commercial Scorecard Guardrails Passing
-            </p>
-            <p className="mt-1 text-emerald-800">
-              No unanchored dial/email vanity claims, single-year AE cherry-picks,
-              or unpaired CS NRR claims detected.
-            </p>
+          {/* Findings: two columns on wide workspaces, one on narrow */}
+          <div className="max-h-[420px] overflow-y-auto p-4">
+            {findings.length === 0 ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900">
+                <p className="font-semibold">
+                  All commercial scorecard guardrails passing
+                </p>
+                <p className="mt-1 text-emerald-800">
+                  No unanchored dial/email vanity claims, single-year AE
+                  cherry-picks, or unpaired CS NRR claims detected.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {findings.map((finding) => (
+                  <FindingCard
+                    key={finding.id}
+                    finding={finding}
+                    onAddAeFiscalYear={onAddAeFiscalYear}
+                    onFocusField={onFocusField}
+                    onInsertBulletScaffold={onInsertBulletScaffold}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-        ) : (
-          findings.map((finding) => (
-            <FindingCard
-              key={finding.id}
-              finding={finding}
-              onAddAeFiscalYear={onAddAeFiscalYear}
-              onFocusField={onFocusField}
-              onInsertBulletScaffold={onInsertBulletScaffold}
-            />
-          ))
-        )}
-      </div>
+        </div>
+      </details>
     </aside>
   );
 }
@@ -129,7 +152,7 @@ function FindingCard({
 
   return (
     <div
-      className={`rounded-lg border p-3.5 text-xs transition ${
+      className={`min-w-0 rounded-lg border p-3.5 text-xs transition ${
         isWarning
           ? "border-amber-300 bg-amber-50/70 text-amber-950"
           : "border-sky-200 bg-sky-50/70 text-sky-950"
@@ -137,7 +160,7 @@ function FindingCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span
-          className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+          className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-bold ${
             isWarning
               ? "bg-amber-200/80 text-amber-900"
               : "bg-sky-200/80 text-sky-900"
@@ -146,7 +169,7 @@ function FindingCard({
           {isWarning ? "Commercial Warning" : "Credibility Tip"}
         </span>
         {finding.matchedSnippet && (
-          <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
+          <code className="min-w-0 max-w-full break-words rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
             {finding.matchedSnippet}
           </code>
         )}
@@ -157,17 +180,17 @@ function FindingCard({
 
       {finding.anchorPromptScaffold && (
         <div className="mt-2.5 rounded border border-slate-200 bg-white p-2.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            Outcome-Anchor Scaffold (Fill Your Own Verified Numbers):
+          <p className="text-[11px] font-semibold text-slate-500">
+            Outcome-anchor scaffold (fill in your own verified numbers):
           </p>
-          <p className="mt-1 font-mono text-[11px] text-slate-800">
+          <p className="mt-1 break-words font-mono text-[11px] text-slate-800">
             {finding.anchorPromptScaffold}
           </p>
         </div>
       )}
 
       {/* Contextual Action Buttons — Never Pre-Fills Fake Numbers */}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
         {finding.ruleCode === "AE_SINGLE_PEAK_YEAR_ON_MULTI_YEAR_ROLE" && (
           <button
             type="button"

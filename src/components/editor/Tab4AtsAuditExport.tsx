@@ -6,6 +6,7 @@ import type { TargetCompanyProfile } from "../../lib/target/schema";
 import type { PreflightIssue, PreflightResult } from "../../lib/export/preflight";
 import { requestExport, type ExportKind } from "../../lib/export/client";
 import { buildAuditRequestBody, downloadPlan, focusDomId, PANEL_ID, requestAudit } from "../../lib/audit/client";
+import { showWorkspaceTab } from "./workspaceTabs";
 import {
   COVERAGE_STATEMENT,
   type AuditCheck,
@@ -34,6 +35,8 @@ function triggerDownload(blob: Blob, filename: string) {
 
 /** Opens the owning tab panel, then scrolls to and focuses the exact field when it has one. */
 export function jumpToFix(t: FixTarget) {
+  // The workspace keeps every tab mounted but shows one at a time: reveal the owner first.
+  showWorkspaceTab(PANEL_ID[t.tab]);
   const panel = document.getElementById(PANEL_ID[t.tab]) as HTMLDetailsElement | null;
   if (panel && !panel.open) panel.open = true;
   const id = focusDomId(t);
@@ -125,7 +128,7 @@ function CheckRow({ check, result }: { check: AuditCheck; result: AuditOk }) {
                     : "bg-sky-50 text-sky-950"
               }`}
             >
-              <span className="mr-1 font-mono text-[10px] font-semibold uppercase">
+              <span className="mr-1 font-mono text-[10px] font-semibold">
                 {f.severity}
                 {f.format !== "both" ? ` · .${f.format}` : ""}
               </span>
@@ -239,8 +242,8 @@ export function Tab4AtsAuditExport({ resume, maskCurrent, targetProfile, gate }:
     }
   }
 
-  const primary = "rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
-  const secondary = "rounded-lg border border-slate-400 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50";
+  const primary = "shrink-0 whitespace-nowrap rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50";
+  const secondary = "shrink-0 whitespace-nowrap rounded-lg border border-slate-400 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-50";
   const lockedTitle = gate.ok ? undefined : "Resolve the items under “Fix before exporting” first";
 
   const viewText = ok ? (view === "docx" ? ok.extracted.docx : ok.extracted.pdf) : null;
@@ -300,10 +303,10 @@ export function Tab4AtsAuditExport({ resume, maskCurrent, targetProfile, gate }:
         {/* Score + checks */}
         {ok && (
           <div className="space-y-4" data-testid="audit-results">
-            <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
               <div className="rounded-xl border border-slate-300 bg-slate-50 p-4 text-center" data-testid="readiness-score">
                 <div className="text-4xl font-black text-slate-900">{ok.score.value}</div>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                <div className="text-xs font-semibold text-slate-600">
                   ATS Structural Readiness Score
                 </div>
                 <div className="mt-1 text-[10px] text-slate-500">

@@ -1,4 +1,18 @@
 @import "tailwindcss";
 
+/* Two-column workspace + sticky preview needs 680px + 520px + 2rem gap + page gutters = 1296px.
+   Below this the workspace stacks to one column instead of overflowing horizontally. */
+@theme {
+  --breakpoint-split: 82rem;
+}
+
 /* Print/PDF-friendly paper for the live resume preview. */
 .resume-paper { background: #fff; color: #000; }
+
+/* Grid items default to min-width:auto, which lets long inputs/URLs/labels blow out a track and
+   collide with their neighbours. Inside the workspace every grid child may shrink instead
+   (base layer: any explicit min-w-* utility still wins). */
+@layer base {
+  [data-testid="workspace-column"] .grid > *,
+  [data-testid="preview-column"] .grid > * { min-width: 0; }
+}
