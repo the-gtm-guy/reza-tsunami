@@ -7,8 +7,11 @@
  */
 import {
   AE_METHODOLOGIES, AE_TOOLS, CS_SCALABLE_SYSTEMS, CS_TOOLS, SDR_STACK_TAGS,
+  ENABLEMENT_PROGRAMS, NEW_TRACK_TOOLS, REVOPS_REMIT, SALES_OPS_REMIT, SDM_PROGRAMS,
+  enablementOf, revopsOf, salesOpsOf, sdmOf,
   type ResumeBullet, type ResumeData, type RoleTrack, type ScopeHeader,
 } from "../schema/resumeSchema.ts";
+import { scorecardTagsFor } from "../resume/roleTracks.ts";
 import { preflightForTailoring } from "../export/preflight.ts";
 import { isRoleMasked } from "../resume/mask.ts";
 import { findMaskLeakFigures } from "../resume/moneyFigures.ts";
@@ -147,6 +150,32 @@ function inventory(scope: ScopeHeader, track: RoleTrack): Atom[] {
     add("expansion", usd(s.expansionArr), ["expansion ARR"], "", ["Generated Q in expansion ARR"], true);
     add("book", usd(s.bookSizeArr), ["book ARR", "ARR book"], "", ["Managed (?:a )?Q ARR book"], true);
     add("accounts", s.accountCount === null ? [] : numbers(s.accountCount), [s.accountCount === 1 ? "account" : "accounts"], "", ["Managed Q L"]);
+  } else if (track === "SALES_DEVELOPMENT_MANAGER") {
+    // Team-level measures only. An individual SDR quota is never inferred for a manager.
+    const s = sdmOf(scope);
+    add("team-attainment", pct(s.teamQuotaAttainmentPct), ["team quota attainment", "team quota", "team attainment"], "",
+      ["Led (?:the )?team to Q (?:of )?team quota", "Drove (?:the )?team to Q (?:of )?team quota"]);
+    add("reps-at-quota", pct(s.pctRepsAtQuota), ["of reps at quota", "of reps hitting quota", "of the team at quota"]);
+    add("team-pipeline", usd(s.teamPipelineSourced), ["team pipeline sourced", "team-sourced pipeline"], "",
+      ["Sourced Q in team pipeline", "Team sourced Q in (?:qualified )?pipeline"], true);
+    add("sqo-conversion", pct(s.sqoConversionRate), ["SQO conversion", "SQO conversion rate", "meeting-to-SQO conversion"]);
+    if (/^\d+(?:\.\d+)?[- ](?:days?|weeks?|months?)$/i.test(s.avgRampTime)) {
+      add("ramp", [s.avgRampTime], ["average ramp", "average ramp time", "avg ramp", "ramp time"]);
+    }
+    add("team-size", s.teamSize === null ? [] : numbers(s.teamSize), [s.teamSize === 1 ? "rep" : "reps"], "",
+      ["Managed Q L", "Led Q L", "Managed a team of Q L", "Led a team of Q L"]);
+  } else if (track === "SALES_ENABLEMENT") {
+    const s = enablementOf(scope);
+    add("adoption", pct(s.adoptionOrCertificationPct),
+      ["certification", "certification rate", "adoption", "adoption rate", "methodology adoption"]);
+  } else if (track === "REVOPS") {
+    add("forecast-accuracy", pct(revopsOf(scope).forecastAccuracyPct), ["forecast accuracy"]);
+  } else if (track === "SALES_OPS_MANAGEMENT") {
+    const s = salesOpsOf(scope);
+    add("forecast-accuracy", pct(s.forecastAccuracyPct), ["forecast accuracy"]);
+    if (/^\d+(?:\.\d+)?[- ](?:hours?|days?|business days?)$/i.test(s.dealDeskSlaTurnaround)) {
+      add("deal-desk-sla", [s.dealDeskSlaTurnaround], ["Deal Desk SLA", "Deal Desk turnaround", "deal desk SLA"]);
+    }
   } else {
     const rows = scope.general.kpis;
     const keys = rows.map(r => JSON.stringify([lc(r.label), r.unit, lc(r.period)]));
@@ -231,17 +260,29 @@ function measurement(outcome: string, kpi: string, atoms: Atom[], track: RoleTra
   return null;
 }
 
+/** Original catalogue (SDR/AE/CS products + methods). GENERAL keeps using it for tool lookup so a
+ * custom tool a GENERAL candidate attests in one win (e.g. "Marketo") stays allowed. */
 const catalog = [...new Set([...SDR_STACK_TAGS, ...AE_TOOLS, ...AE_METHODOLOGIES, ...CS_TOOLS, ...CS_SCALABLE_SYSTEMS])];
+/** Every known PRODUCT/method name, including the 2026.2 tracks' tools. Used for the prose deny
+ * check on every track: naming a known product the win did not attest fails closed. */
+const productCatalog = [...new Set([...catalog, ...NEW_TRACK_TOOLS])];
+/** Programs / remits of the 2026.2 tracks. Attestable in a win only on a role whose own scorecard
+ * selected them; never a prose deny term (they are ordinary words such as "onboarding"). */
+const programCatalog = [...new Set<string>([...SDM_PROGRAMS, ...ENABLEMENT_PROGRAMS, ...REVOPS_REMIT, ...SALES_OPS_REMIT])];
+const NEW_TRACKS: readonly RoleTrack[] = ["SALES_DEVELOPMENT_MANAGER", "SALES_ENABLEMENT", "REVOPS", "SALES_OPS_MANAGEMENT"];
+function lookupCatalog(track: RoleTrack): readonly string[] {
+  if (track === "GENERAL") return catalog;
+  return NEW_TRACKS.includes(track) ? [...productCatalog, ...programCatalog] : productCatalog;
+}
+/** Only the tags selected on THIS role's own scorecard (roleTrackOverride ?? roleTrack). */
 function allowedTools(s: ScopeHeader, track: RoleTrack): readonly string[] {
-  if (track === "SDR_BDR") return s.sdr.outboundMotionTags;
-  if (track === "ACCOUNT_EXECUTIVE") return [...s.ae.tools, ...s.ae.methodologies];
-  if (track === "CUSTOMER_SUCCESS") return [...s.cs.tools, ...s.cs.scalableSystems];
-  return [];
+  const tags = scorecardTagsFor(s, track);
+  return [...tags.tools, ...tags.methods];
 }
 // Lower-case 'outreach' in 'personalizing outreach' is not the SDR product.
 // Explicit product syntax ('using outreach') or title case DOES count.
 function mentions(text: string, name: string): boolean {
-  if (/^(?:outreach|gong|clay|catalyst|spin|challenger|apollo)$/i.test(name)) {
+  if (/^(?:outreach|gong|clay|catalyst|spin|challenger|apollo|seismic|spiff)$/i.test(name)) {
     return new RegExp(`\\b${escape(name)}\\b`).test(text) || new RegExp(`\\b(?:using|with|in|via) ${escape(name)}\\b`, "i").test(text);
   }
   return new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, "iu").test(text);
@@ -273,8 +314,9 @@ export function choicesForWin(resume: ResumeData, roleId: string, bulletId: stri
   const track = role.roleTrackOverride ?? resume.roleTrack, s = role.scopeHeader;
   const allowed = allowedTools(s, track);
   const tools: string[] = [];
+  const lookup = lookupCatalog(track);
   for (const value of win.tools) {
-    const t = flat(value), known = catalog.find(x => lc(x) === lc(t));
+    const t = flat(value), known = lookup.find(x => lc(x) === lc(t));
     if (!t || t.length > 60 || !/^[\p{L}][\p{L}\p{N}+.# /&-]*$/u.test(t)) return [];
     // GENERAL has no role stack picker: a non-catalogue tool may be explicitly
     // attested in THIS win. Global skills and other employers never supply tools.
@@ -282,7 +324,7 @@ export function choicesForWin(resume: ResumeData, roleId: string, bulletId: stri
     if (!tools.some(x => lc(x) === lc(t))) tools.push(known ?? t);
   }
   const prose = [outcome, action, kpi].join("; ");
-  if (catalog.some(t => mentions(prose, t) && !tools.includes(t))) return [];
+  if (productCatalog.some(t => mentions(prose, t) && !tools.some(x => lc(x) === lc(t)))) return [];
   // Other per-win custom tool names are a DENY check only, never affirmative evidence.
   const elsewhere = new Set(resume.workExperience.flatMap(r => r.bullets.flatMap(b => b.confirmedWin?.tools ?? [])));
   if ([...elsewhere].some(t => t && t.length <= 60 && !tools.some(x => lc(x) === lc(t)) && mentions(prose, t))) return [];

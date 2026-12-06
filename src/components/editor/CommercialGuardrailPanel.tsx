@@ -18,6 +18,14 @@ export interface CommercialGuardrailPanelProps {
   ) => void;
 }
 
+/** 2026.2 tracks: where "missing impact" tips send focus (ids live in NewTrackScorecardFields). */
+const NEW_TRACK_FOCUS: Partial<Record<GuardrailFinding["ruleCode"], { idPrefix: string; label: string }>> = {
+  SDM_MISSING_TEAM_SCORECARD: { idPrefix: "sdm-team-attainment", label: "Enter Team Outcome" },
+  ENABLEMENT_MISSING_IMPACT_SCORECARD: { idPrefix: "enablement-ramp", label: "Enter Enablement Impact" },
+  REVOPS_MISSING_IMPACT_SCORECARD: { idPrefix: "revops-forecast", label: "Enter Systems Impact" },
+  SALES_OPS_MISSING_IMPACT_SCORECARD: { idPrefix: "salesops-forecast", label: "Enter Ops Impact" },
+};
+
 export function CommercialGuardrailPanel({
   scanResult,
   isSubAgentRunning = false,
@@ -222,6 +230,18 @@ function FindingCard({
             className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800"
           >
             Enter SQO / Pipeline Outcome
+          </button>
+        )}
+
+        {NEW_TRACK_FOCUS[finding.ruleCode] && (
+          <button
+            type="button"
+            onClick={() =>
+              onFocusField(`${NEW_TRACK_FOCUS[finding.ruleCode]!.idPrefix}-${finding.experienceId}`)
+            }
+            className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800"
+          >
+            {NEW_TRACK_FOCUS[finding.ruleCode]!.label}
           </button>
         )}
 

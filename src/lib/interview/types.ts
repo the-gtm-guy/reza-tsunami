@@ -80,7 +80,30 @@ export type QuestionKind =
   | "cross_functional"
   | "data_decision"
   | "ownership"
-  | "general_proudest";
+  | "general_proudest"
+  // 2026.2 tracks
+  | "team_ramp"
+  | "rep_coaching"
+  | "team_number_recovery"
+  | "team_playbook_rollout"
+  | "sdm_proudest_team_result"
+  | "ramp_program"
+  | "methodology_adoption"
+  | "enablement_revenue_impact"
+  | "enablement_stakeholders"
+  | "enablement_proudest_program"
+  | "systems_redesign"
+  | "forecast_accuracy"
+  | "funnel_insight"
+  | "stack_consolidation"
+  | "revops_proudest_system"
+  | "territory_quota_planning"
+  | "comp_design"
+  | "deal_desk_speed"
+  | "forecast_cadence"
+  | "sales_ops_proudest_result"
+  // Transferable Pivot Mode
+  | "career_transition";
 
 export interface LikelyQuestion {
   kind: QuestionKind;
@@ -136,7 +159,8 @@ export type InterviewNoticeCode =
   | "NOTES_UNMATCHED"
   | "CS_RATE_UNPAIRED"
   | "QUESTION_POLISH_REJECTED"
-  | "PRIVATE_FIELDS_DISCARDED";
+  | "PRIVATE_FIELDS_DISCARDED"
+  | "CAREER_TRANSITION_QUESTION";
 
 export interface InterviewNotice {
   code: InterviewNoticeCode;

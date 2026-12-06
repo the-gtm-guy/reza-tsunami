@@ -11,11 +11,25 @@ import { buildScopeHeader } from "../resume/scopeHeader.ts";
 // 1. GTM Role Tracks & Locked ATS Constants
 // ---------------------------------------------------------------------------
 
+/**
+ * The 8 scorecard tracks. The first four are the original tracks (unchanged behavior); the last
+ * four were added in 2026.2 without a schema version bump: every new field is optional, so any
+ * saved draft or fixture that predates them parses to exactly the same object.
+ *
+ * A track is used twice: `ResumeData.roleTrack` is the Target Role Track (the role the candidate
+ * is applying for) and each role's `roleTrackOverride` is that job's own scorecard type (what the
+ * candidate actually did there). The effective scorecard of a role is
+ * `roleTrackOverride ?? roleTrack`.
+ */
 export const ROLE_TRACKS = [
   "SDR_BDR",
   "ACCOUNT_EXECUTIVE",
   "CUSTOMER_SUCCESS",
   "GENERAL",
+  "SALES_DEVELOPMENT_MANAGER",
+  "SALES_ENABLEMENT",
+  "REVOPS",
+  "SALES_OPS_MANAGEMENT",
 ] as const;
 
 export const RoleTrackSchema = z.enum(ROLE_TRACKS);
@@ -65,6 +79,104 @@ export const CS_TOOLS = [
 ] as const;
 export const CsToolSchema = z.enum(CS_TOOLS);
 export type CsTool = z.infer<typeof CsToolSchema>;
+
+// --- Sales Development Manager ---------------------------------------------------------------
+export const SDM_PROGRAMS = [
+  "Onboarding",
+  "Call Coaching",
+  "Outbound Playbooks",
+  "Territory Design",
+] as const;
+export const SdmProgramSchema = z.enum(SDM_PROGRAMS);
+export type SdmProgram = z.infer<typeof SdmProgramSchema>;
+
+export const SDM_TOOLS = [
+  "Salesforce",
+  "HubSpot",
+  "Outreach",
+  "Salesloft",
+  "Gong",
+  "Clay",
+  "Apollo",
+  "Clari",
+] as const;
+export const SdmToolSchema = z.enum(SDM_TOOLS);
+export type SdmTool = z.infer<typeof SdmToolSchema>;
+
+// --- Sales Enablement ------------------------------------------------------------------------
+export const ENABLEMENT_PROGRAMS = [
+  "Onboarding",
+  "Sales Playbooks",
+  "Call Coaching",
+  "SKO",
+  "Deal Inspection",
+] as const;
+export const EnablementProgramSchema = z.enum(ENABLEMENT_PROGRAMS);
+export type EnablementProgram = z.infer<typeof EnablementProgramSchema>;
+
+export const ENABLEMENT_TOOLS = [
+  "Highspot",
+  "Seismic",
+  "Gong",
+  "Mindtickle",
+  "Showpad",
+  "Salesforce",
+  "Clari",
+] as const;
+export const EnablementToolSchema = z.enum(ENABLEMENT_TOOLS);
+export type EnablementTool = z.infer<typeof EnablementToolSchema>;
+
+// --- RevOps / Revenue Operations -------------------------------------------------------------
+export const REVOPS_REMIT = [
+  "CRM Architecture",
+  "Funnel Attribution",
+  "Territory & Quota Modeling",
+  "Data Hygiene",
+  "Tech Stack Consolidation",
+] as const;
+export const RevOpsRemitSchema = z.enum(REVOPS_REMIT);
+export type RevOpsRemit = z.infer<typeof RevOpsRemitSchema>;
+
+export const REVOPS_TOOLS = [
+  "Salesforce",
+  "HubSpot",
+  "Clari",
+  "LeanData",
+  "Clay",
+  "Gong",
+  "SQL/BI",
+  "Marketo",
+] as const;
+export const RevOpsToolSchema = z.enum(REVOPS_TOOLS);
+export type RevOpsTool = z.infer<typeof RevOpsToolSchema>;
+
+// --- Sales Operations Management -------------------------------------------------------------
+export const SALES_OPS_REMIT = [
+  "Quota & Territory Planning",
+  "Comp Design",
+  "Deal Desk",
+  "Forecasting Cadence",
+  "Board/Exec Reporting",
+] as const;
+export const SalesOpsRemitSchema = z.enum(SALES_OPS_REMIT);
+export type SalesOpsRemit = z.infer<typeof SalesOpsRemitSchema>;
+
+export const SALES_OPS_TOOLS = [
+  "Salesforce",
+  "Clari",
+  "CaptivateIQ",
+  "Spiff",
+  "Anaplan",
+  "Excel/SQL",
+  "Gong",
+] as const;
+export const SalesOpsToolSchema = z.enum(SALES_OPS_TOOLS);
+export type SalesOpsTool = z.infer<typeof SalesOpsToolSchema>;
+
+/** Every product name on the four new scorecards (programs / remits are NOT products). */
+export const NEW_TRACK_TOOLS = [
+  ...new Set<string>([...SDM_TOOLS, ...ENABLEMENT_TOOLS, ...REVOPS_TOOLS, ...SALES_OPS_TOOLS]),
+] as readonly string[];
 
 export const ATS_SAFE_FONTS = [
   "Arial",
@@ -217,6 +329,79 @@ export const GeneralScopeFieldsSchema = z.object({
 });
 export type GeneralScopeFields = z.infer<typeof GeneralScopeFieldsSchema>;
 
+const optionalPct = (max: number, label: string) =>
+  z
+    .number()
+    .min(0, `${label} cannot be negative`)
+    .max(max, `Verify ${label} value`)
+    .nullable()
+    .default(null);
+
+/**
+ * SALES_DEVELOPMENT_MANAGER: team pipeline, rep attainment and ramp. The territory/segment is the
+ * shared `scopeHeader.segmentOrTerritory` (one field for every track, never duplicated here).
+ * Every field is optional so a manager with partial records is never blocked.
+ */
+export const SdmScopeFieldsSchema = z.object({
+  /** Reps managed (headcount). */
+  teamSize: z.number().int("Team size is a whole number of reps").min(0).nullable().default(null),
+  /** Team quota attainment (%). */
+  teamQuotaAttainmentPct: optionalPct(1000, "team attainment %"),
+  /** Team pipeline sourced ($ USD). Hidden when "Mask Raw Dollar Quotas" is on. */
+  teamPipelineSourced: z.number().min(0, "Pipeline sourced cannot be negative").nullable().default(null),
+  /** Share of reps at or above quota (%). */
+  pctRepsAtQuota: optionalPct(100, "% of reps at quota"),
+  /** Free text such as "45 days" or "3 months". */
+  avgRampTime: z.string().trim().default(""),
+  /** Meeting/SQL -> SQO conversion (%). */
+  sqoConversionRate: optionalPct(100, "SQO conversion %"),
+  programsAndCoaching: z.array(SdmProgramSchema).default([]),
+  tools: z.array(SdmToolSchema).default([]),
+});
+export type SdmScopeFields = z.infer<typeof SdmScopeFieldsSchema>;
+
+/** SALES_ENABLEMENT: ramp reduction, methodology adoption and win-rate impact. */
+export const EnablementScopeFieldsSchema = z.object({
+  /** Free text, e.g. "65 AEs & 25 SDRs". */
+  supportedOrgSize: z.string().trim().default(""),
+  /** Free text, e.g. "Ramp cut from 6 to 4 months" or "33%". */
+  rampTimeReduction: z.string().trim().default(""),
+  adoptionOrCertificationPct: optionalPct(100, "adoption/certification %"),
+  /** Free text, e.g. "+6 pts win rate" or "Quota attainment up 12%". */
+  winRateOrQuotaLift: z.string().trim().default(""),
+  programsBuilt: z.array(EnablementProgramSchema).default([]),
+  tools: z.array(EnablementToolSchema).default([]),
+});
+export type EnablementScopeFields = z.infer<typeof EnablementScopeFieldsSchema>;
+
+/** REVOPS: full-funnel systems, forecast accuracy and pipeline velocity. */
+export const RevOpsScopeFieldsSchema = z.object({
+  /** Free text, e.g. "$40M ARR · 120 GTM headcount". Raw $ clauses are dropped when masked. */
+  orgOrRevenueScale: z.string().trim().default(""),
+  forecastAccuracyPct: optionalPct(100, "forecast accuracy %"),
+  /** Free text, e.g. "MQL→SQL conversion up 18%". */
+  funnelConversionLift: z.string().trim().default(""),
+  /** Free text, e.g. "Sales cycle 21 days shorter". */
+  cycleOrEfficiencyGain: z.string().trim().default(""),
+  coreRemit: z.array(RevOpsRemitSchema).default([]),
+  tools: z.array(RevOpsToolSchema).default([]),
+});
+export type RevOpsScopeFields = z.infer<typeof RevOpsScopeFieldsSchema>;
+
+/** SALES_OPS_MANAGEMENT: territory/quota planning, comp and deal desk leadership. */
+export const SalesOpsScopeFieldsSchema = z.object({
+  /** Free text, e.g. "150-person sales org". */
+  teamOrOrgSupported: z.string().trim().default(""),
+  forecastAccuracyPct: optionalPct(100, "forecast accuracy %"),
+  /** Free text, e.g. "24-hour SLA". */
+  dealDeskSlaTurnaround: z.string().trim().default(""),
+  /** Free text, e.g. "14 territories · 3 segments". Raw quota $ clauses are dropped when masked. */
+  territoryQuotaScope: z.string().trim().default(""),
+  coreRemit: z.array(SalesOpsRemitSchema).default([]),
+  tools: z.array(SalesOpsToolSchema).default([]),
+});
+export type SalesOpsScopeFields = z.infer<typeof SalesOpsScopeFieldsSchema>;
+
 export const ScopeHeaderSchema = z.object({
   // Common scope fields across all tracks
   segmentOrTerritory: z.string().trim().default(""),
@@ -229,8 +414,29 @@ export const ScopeHeaderSchema = z.object({
   ae: AeScopeFieldsSchema.default({}),
   cs: CsScopeFieldsSchema.default({}),
   general: GeneralScopeFieldsSchema.default({}),
+
+  // 2026.2 additive scorecards. OPTIONAL (no default) so saved drafts and fixtures that predate
+  // them parse to exactly the same object; readers use the empty* helpers below when absent.
+  sdm: SdmScopeFieldsSchema.optional(),
+  enablement: EnablementScopeFieldsSchema.optional(),
+  revops: RevOpsScopeFieldsSchema.optional(),
+  salesOps: SalesOpsScopeFieldsSchema.optional(),
 });
 export type ScopeHeader = z.infer<typeof ScopeHeaderSchema>;
+
+/** Empty (all-null / all-blank) new-track scorecards. Never pre-filled with a number. */
+export const emptySdmScope = (): SdmScopeFields => SdmScopeFieldsSchema.parse({});
+export const emptyEnablementScope = (): EnablementScopeFields => EnablementScopeFieldsSchema.parse({});
+export const emptyRevOpsScope = (): RevOpsScopeFields => RevOpsScopeFieldsSchema.parse({});
+export const emptySalesOpsScope = (): SalesOpsScopeFields => SalesOpsScopeFieldsSchema.parse({});
+
+/** The role's new-track scorecards with blanks filled in when absent (read-only helpers). */
+export const sdmOf = (s: Pick<ScopeHeader, "sdm">): SdmScopeFields => s.sdm ?? emptySdmScope();
+export const enablementOf = (s: Pick<ScopeHeader, "enablement">): EnablementScopeFields =>
+  s.enablement ?? emptyEnablementScope();
+export const revopsOf = (s: Pick<ScopeHeader, "revops">): RevOpsScopeFields => s.revops ?? emptyRevOpsScope();
+export const salesOpsOf = (s: Pick<ScopeHeader, "salesOps">): SalesOpsScopeFields =>
+  s.salesOps ?? emptySalesOpsScope();
 
 // ---------------------------------------------------------------------------
 // 3. Channel-Split Resume Bullets vs. Step 9 Interview STAR Notes
@@ -320,7 +526,12 @@ export const WorkExperienceEntrySchema = z.preprocess(
        * -> `true`, except untouched 01/2024 – Present defaults (see legacyDefaultDatesUnconfirmed).
        */
       datesConfirmed: z.boolean().default(true),
-      /** Optional per-role track override (e.g., an AE documenting an earlier SDR promotion role). */
+      /**
+       * This role's own scorecard type ("what you actually did here"), independent of the Target
+       * Role Track (`ResumeData.roleTrack`). Absent = follows the Target Role Track (legacy drafts).
+       * The editor sets it explicitly on new roles and pins it when the target changes, so a past
+       * job's real scorecard never flips because the candidate is applying for something else.
+       */
       roleTrackOverride: RoleTrackSchema.optional(),
       /** Compact 1–2 line Scope & Attainment Header rendered BEFORE bullets on the resume. */
       scopeHeader: ScopeHeaderSchema.default({}),
@@ -397,6 +608,7 @@ export type ProfileSource = z.infer<typeof ProfileSourceSchema>;
 export const ResumeDataSchema = z.object({
   schemaVersion: z.literal("2026.2").default("2026.2"),
   profileSource: ProfileSourceSchema.default("user"),
+  /** Target Role Track: the role the candidate is applying for (see ROLE_TRACKS). */
   roleTrack: RoleTrackSchema.default("ACCOUNT_EXECUTIVE"),
   targetHeadline: z.string().trim().default(""),
   executiveSummary: z.string().trim().default(""),

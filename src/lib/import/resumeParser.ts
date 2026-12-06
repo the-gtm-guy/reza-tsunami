@@ -1,3 +1,4 @@
+import { suggestScorecardForTitle } from "../resume/roleTracks.ts";
 import {
   ATS_DATE_REGEX,
   ResumeDataSchema,
@@ -259,7 +260,20 @@ function hasQuantitativeMetric(text: string): boolean {
   );
 }
 
+/**
+ * Imported roles get the scorecard their title most likely used. The shared title rules run
+ * first (so "Sales Development Manager", "RevOps Manager", "Sales Enablement Lead" and "Sales
+ * Operations Manager" get their own 2026.2 tracks); the original patterns remain the fallback so
+ * every title that imported before still imports the same way. Non-GTM titles stay unassigned
+ * (they follow the profile's GENERAL default) exactly as before.
+ */
 function inferRoleTrackFromTitle(title: string): RoleTrack | null {
+  const suggested = suggestScorecardForTitle(title);
+  if (suggested && suggested.track !== "GENERAL") return suggested.track;
+  return legacyRoleTrackFromTitle(title);
+}
+
+function legacyRoleTrackFromTitle(title: string): RoleTrack | null {
   const t = title.toLowerCase();
   if (/\b(?:sdr|bdr|sales development|business development|outbound representative)\b/.test(t)) {
     return "SDR_BDR";

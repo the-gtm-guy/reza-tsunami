@@ -14,7 +14,8 @@
  * both are surfaced as `info` warnings so the user can confirm them.
  */
 import type { GeneralKpi, RoleTrack, ScopeHeader } from "../schema/resumeSchema";
-import { findMaskLeakFigures } from "./moneyFigures.ts";
+import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
+import { findMaskLeakFigures, stripMoneyClauses } from "./moneyFigures.ts";
 
 export const MIDDOT = " · ";
 export const SEGMENT_SEPARATOR = " | ";
@@ -475,6 +476,139 @@ function buildGeneral(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
 }
 
 // ---------------------------------------------------------------------------
+// 2026.2 tracks: Sales Development Manager, Sales Enablement, RevOps, Sales Ops Management
+// ---------------------------------------------------------------------------
+//
+// Same honesty rules as above: every figure is the candidate's own entry and blank fields drop
+// out. Role-level programs / remits / tools are NOT printed in the header (they belong in
+// Skills, like the SDR stack and AE methodologies). Free-text fields go through the fail-closed
+// clause filter while masking, so a raw "$40M ARR" clause is withheld but "120 GTM headcount"
+// next to it is kept.
+
+/** Free-text scorecard value, with money-bearing clauses withheld while masking. */
+function scorecardText(ctx: Ctx, value: string, what: string): string {
+  const v = value.trim();
+  if (!v) return "";
+  if (!ctx.mask) return v;
+  const { kept, removed } = stripMoneyClauses(v);
+  if (removed.length) hiddenDollar(ctx, `${what} (it contained a $ figure)`);
+  return kept;
+}
+
+/** "Label: value" unless the candidate's own text already names the measure ("Ramp cut 30%"). */
+function labeled(label: string, value: string, selfDescribing: RegExp): string {
+  if (!value) return "";
+  return selfDescribing.test(value) ? value : `${label}: ${value}`;
+}
+
+function pctPart(n: number | null, label: string): string {
+  return n === null ? "" : `${n}% ${label}`;
+}
+
+/** Scope: segment (inner facts); the free-text summary only appears when nothing else does. */
+function scopeWithFallback(segment: string, inner: string[], deal: string): string {
+  const facts = inner.filter(Boolean);
+  if (!segment && !facts.length && deal) facts.push(deal);
+  return leadWithParens(segment, facts);
+}
+
+function segmentsOf(scopeValue: string, label: ScopeSegmentLabel, parts: string[]): ScopeHeaderSegment[] {
+  const out: ScopeHeaderSegment[] = [];
+  if (scopeValue) out.push({ label: "Scope", value: scopeValue });
+  const shown = parts.filter(Boolean);
+  if (shown.length) out.push({ label, value: shown.join(MIDDOT) });
+  return out;
+}
+
+/**
+ * SALES_DEVELOPMENT_MANAGER
+ *   Scope: <segment> (<N> Reps Managed · <persona>) | Attainment: 112% Team Quota Attainment ·
+ *   78% of Reps at Quota · $4.2M Team Pipeline Sourced · Avg Ramp: 45 days · 31% SQO Conversion
+ * Masked: the team pipeline $ is omitted; team size, attainment %, % at quota, ramp and
+ * conversion stay.
+ */
+function buildSdm(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
+  const sdm = sdmOf(scope);
+  const { segment, persona, deal } = freeText(scope, ctx);
+  const team = sdm.teamSize !== null ? `${sdm.teamSize} ${sdm.teamSize === 1 ? "Rep" : "Reps"} Managed` : "";
+  const parts: string[] = [
+    pctPart(sdm.teamQuotaAttainmentPct, "Team Quota Attainment"),
+    pctPart(sdm.pctRepsAtQuota, "of Reps at Quota"),
+  ];
+  if (sdm.teamPipelineSourced !== null) {
+    if (ctx.mask) hiddenDollar(ctx, "team pipeline sourced ($)");
+    else parts.push(`${formatUsdCompact(sdm.teamPipelineSourced)} Team Pipeline Sourced`);
+  }
+  parts.push(labeled("Avg Ramp", scorecardText(ctx, sdm.avgRampTime, "the average ramp time"), /\bramp/i));
+  parts.push(pctPart(sdm.sqoConversionRate, "SQO Conversion"));
+  return segmentsOf(scopeWithFallback(segment, [team, persona], deal), "Attainment", parts);
+}
+
+/**
+ * SALES_ENABLEMENT
+ *   Scope: <segment> (Supporting 65 AEs & 25 SDRs · <persona>) | Metrics: Ramp Time Cut: 33% ·
+ *   92% Adoption/Certification · +6 pts win rate
+ * Masked: any raw $ clause in the free-text fields is withheld.
+ */
+function buildEnablement(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
+  const en = enablementOf(scope);
+  const { segment, persona, deal } = freeText(scope, ctx);
+  const org = scorecardText(ctx, en.supportedOrgSize, "the supported org size");
+  const supporting = org ? (/^support/i.test(org) ? org : `Supporting ${org}`) : "";
+  const parts = [
+    labeled("Ramp Time Cut", scorecardText(ctx, en.rampTimeReduction, "the ramp-time reduction"), /\bramp/i),
+    pctPart(en.adoptionOrCertificationPct, "Adoption/Certification"),
+    labeled(
+      "Win-Rate/Quota Lift",
+      scorecardText(ctx, en.winRateOrQuotaLift, "the win-rate/quota lift"),
+      /\b(?:win[- ]?rate|quota|attainment)\b/i
+    ),
+  ];
+  return segmentsOf(scopeWithFallback(segment, [supporting, persona], deal), "Metrics", parts);
+}
+
+/**
+ * REVOPS
+ *   Scope: <segment> (<org / revenue scale> · <persona>) | Metrics: 95% Forecast Accuracy ·
+ *   MQL-to-SQL conversion up 18% · Sales cycle 21 days shorter
+ * Masked: raw ARR $ clauses in the org/revenue scale are withheld; GTM headcount stays.
+ */
+function buildRevOps(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
+  const ro = revopsOf(scope);
+  const { segment, persona, deal } = freeText(scope, ctx);
+  const scale = scorecardText(ctx, ro.orgOrRevenueScale, "the org/revenue scale");
+  const parts = [
+    pctPart(ro.forecastAccuracyPct, "Forecast Accuracy"),
+    labeled("Funnel Conversion Lift", scorecardText(ctx, ro.funnelConversionLift, "the funnel conversion lift"), /\bconver/i),
+    labeled(
+      "Cycle/Efficiency Gain",
+      scorecardText(ctx, ro.cycleOrEfficiencyGain, "the cycle/efficiency gain"),
+      /\b(?:cycle|efficien|velocity)/i
+    ),
+  ];
+  return segmentsOf(scopeWithFallback(segment, [scale, persona], deal), "Metrics", parts);
+}
+
+/**
+ * SALES_OPS_MANAGEMENT
+ *   Scope: <segment> (<team/org supported> · <territory & quota scope>) | Metrics:
+ *   94% Forecast Accuracy · Deal Desk SLA: 24 hours
+ * Masked: raw quota/ARR $ clauses are withheld; org supported, accuracy, SLA and planning
+ * scope stay.
+ */
+function buildSalesOps(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
+  const so = salesOpsOf(scope);
+  const { segment, persona, deal } = freeText(scope, ctx);
+  const org = scorecardText(ctx, so.teamOrOrgSupported, "the team/org supported");
+  const planning = scorecardText(ctx, so.territoryQuotaScope, "the territory & quota scope");
+  const parts = [
+    pctPart(so.forecastAccuracyPct, "Forecast Accuracy"),
+    labeled("Deal Desk SLA", scorecardText(ctx, so.dealDeskSlaTurnaround, "the deal desk SLA"), /\b(?:deal desk|sla)\b/i),
+  ];
+  return segmentsOf(scopeWithFallback(segment, [org, planning, persona], deal), "Metrics", parts);
+}
+
+// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -507,6 +641,18 @@ export function buildScopeHeader(
       break;
     case "CUSTOMER_SUCCESS":
       segments = buildCs(scope, ctx);
+      break;
+    case "SALES_DEVELOPMENT_MANAGER":
+      segments = buildSdm(scope, ctx);
+      break;
+    case "SALES_ENABLEMENT":
+      segments = buildEnablement(scope, ctx);
+      break;
+    case "REVOPS":
+      segments = buildRevOps(scope, ctx);
+      break;
+    case "SALES_OPS_MANAGEMENT":
+      segments = buildSalesOps(scope, ctx);
       break;
     default:
       segments = buildGeneral(scope, ctx);

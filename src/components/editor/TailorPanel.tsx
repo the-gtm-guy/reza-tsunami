@@ -26,6 +26,7 @@ import type {
   TargetJobInput,
 } from "../../lib/tailor/contract";
 import type { TargetCompanyProfile } from "../../lib/target/schema";
+import { PivotRecommendation } from "./PivotRecommendation";
 import { toTargetJobInput } from "../../lib/target/analyzer";
 import {
   button,
@@ -287,6 +288,16 @@ export function TailorPanel({
           Compare suggested wording with your final bullet. Nothing is written
           to your profile until you accept a verified comparison.
         </p>
+        <PivotRecommendation
+          resume={resume}
+          context="tailor"
+          onUseHybridPivot={() =>
+            setResume((r) => ({
+              ...r,
+              templateSettings: { ...r.templateSettings, templateId: "HybridPivot" },
+            }))
+          }
+        />
         <TargetInputs
           target={inputs}
           onChange={updateTarget}
@@ -472,6 +483,24 @@ export function TailorPanel({
                 </ul>
               </div>
             )}
+            {freshMessages && view.result.pivot && (
+              <div className="rounded-md bg-indigo-50 p-3 text-xs text-indigo-950" data-testid="tailor-pivot-summary">
+                <h4 className="text-xs font-bold">
+                  Transferable Pivot Mode · {safeMessage(view.result.pivot.targetLabel)}
+                </h4>
+                <p className="mt-1">
+                  Verified wins from roles on a different scorecard are ranked by how directly they prove
+                  {" "}{safeMessage(view.result.pivot.targetLabel)} work. No title, metric or tool was added; unverified
+                  target-track requirements stay in Honest gaps.
+                </p>
+                {!!view.result.pivot.verifiedThemes.length && (
+                  <p className="mt-1">
+                    <b>Verified transferable strengths:</b>{" "}
+                    {view.result.pivot.verifiedThemes.map((t) => safeMessage(t.label)).join(" · ")}
+                  </p>
+                )}
+              </div>
+            )}
             {freshMessages && !!view.result.evidenceRequests.length && (
               <div className="rounded-md bg-sky-50 p-3">
                 <h4 className="text-xs font-bold">Evidence requests</h4>
@@ -516,14 +545,21 @@ export function TailorPanel({
                       {roleLabel(role, isRoleMasked(role, maskCurrent))}
                     </h4>
                     {rows.map((p) => (
-                      <ApprovalRow
-                        key={winKey(p.roleId, p.bulletId)}
-                        initial={p}
-                        baseline={view.source}
-                        ctx={ctx}
-                        onReject={() => dismiss(p.roleId, p.bulletId)}
-                        onAccept={accept}
-                      />
+                      <div key={winKey(p.roleId, p.bulletId)} className="space-y-1">
+                        {!!p.transferable?.length && view.result.pivot && (
+                          <p className="text-[11px] text-indigo-900" data-testid="transferable-proof">
+                            Transferable proof for {safeMessage(view.result.pivot.targetLabel)}:{" "}
+                            {p.transferable.map((t) => safeMessage(t)).join(" · ")}
+                          </p>
+                        )}
+                        <ApprovalRow
+                          initial={p}
+                          baseline={view.source}
+                          ctx={ctx}
+                          onReject={() => dismiss(p.roleId, p.bulletId)}
+                          onAccept={accept}
+                        />
+                      </div>
                     ))}
                   </section>
                 )
