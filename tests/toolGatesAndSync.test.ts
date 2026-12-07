@@ -432,3 +432,67 @@ test("TG-19 a tool another role merely SELECTED (no win attests it) is still den
   setWin(r, CS, csWin());
   assert.ok(choices(r, CS).length > 0);
 });
+
+test("TG-20 lower-case 'outreach' prose is not the Outreach tool in any matcher: parse-resume, tailoring Gate 1, target analysis and LinkedIn", () => {
+  const PROSE_A = "Increased meeting conversion 34% by personalizing messaging in outreach to finance buyers";
+  const PROSE_B = "Followed up via outreach to C-suite leaders";
+  // /api/parse-resume: prose never auto-selects the tool on the role.
+  const text = [
+    "Priya Ramanathan",
+    "priya.parse@candidate.test | 415-555-0199 | Fremont, CA",
+    "",
+    "EXPERIENCE",
+    "Account Executive | Northwind Payments | Remote | 03/2023 - Present",
+    `- ${PROSE_A}.`,
+    `- ${PROSE_B}.`,
+    "",
+    "SKILLS",
+    "Forecasting",
+  ].join("\n");
+  const { resume: parsed } = parseResumeTextHeuristic(text);
+  assert.ok(!parsed.workExperience[0].scopeHeader.roleTools?.length, "no tool selected from lower-case outreach prose");
+  const named = parseResumeTextHeuristic(text.replace(PROSE_B, "Ran sequences in Outreach and Slack channels")).resume;
+  assert.ok(named.workExperience[0].scopeHeader.roleTools?.includes("Outreach"), "the real product name is still selected");
+
+  // Gate 1: the win is verified (Outreach is not selected on the role, and prose does not name it).
+  const r = fixture();
+  assert.ok(r.skills.includes("Outreach"), "the fixture lists Outreach in Skills (the global-skill instrumental rule must not read prose as the product)");
+  assert.ok(!selectedToolsOf(r.workExperience.find((e) => e.id === AE)!.scopeHeader, trackOf(r, AE)).includes("Outreach"));
+  for (const action of ["personalizing messaging in outreach to finance buyers", "following up via outreach to C-suite leaders"]) {
+    setWin(r, AE, win({ action }));
+    const out = choices(r, AE);
+    assert.ok(out.length > 0, `Gate 1 withheld a win over lower-case outreach prose: ${action}`);
+    for (const c of out) assert.deepEqual(verifyClaim(r, AE, "b0", false, c.text, c.framework), c);
+  }
+  // ...while explicit product syntax on an unselected tool still fails closed.
+  setWin(r, AE, win({ action: "running sequences using outreach" }));
+  assert.deepEqual(choices(r, AE), [], "'using outreach' names the product and is not attested on this role");
+  setWin(r, AE, win({ action: "running sequences in Outreach" }));
+  assert.deepEqual(choices(r, AE), []);
+
+  // /api/analyze-target: the JD noun never becomes an Outreach keyword or a JD gap.
+  const jd = profile(`Account Executive\nYou will own outreach to finance buyers and book meetings via outreach to C-suite leaders.\nRequired: Salesforce.`);
+  assert.ok(!jd.keywords.some((k) => k.term === "Outreach"), jd.keywords.map((k) => k.term).join(" | "));
+  assert.ok(!jdToolGaps(r, jd).includes("Outreach"));
+  assert.ok(profile("Account Executive\nRequired: Outreach, Gong and Salesforce.").keywords.some((k) => k.term === "Outreach"), "a real Outreach requirement still extracts");
+
+  // LinkedIn Sync text matcher.
+  assert.deepEqual(toolsIn(PROSE_A), []);
+  assert.deepEqual(toolsIn(PROSE_B), []);
+});
+
+test("TG-21 'Follow us on LinkedIn' footers never become a LinkedIn requirement or gap; 'Sourced enterprise prospects via LinkedIn' still does", () => {
+  const r = fixture();
+  const footer = profile("Account Executive\nRequired: Salesforce.\nFollow us on LinkedIn. We are active on LinkedIn.");
+  assert.ok(!footer.keywords.some((k) => k.term === "LinkedIn"), footer.keywords.map((k) => k.term).join(" | "));
+  assert.ok(!jdToolGaps(r, footer).includes("LinkedIn"));
+  assert.ok(!honestGaps(r, footer.keywords.filter((k) => k.category !== "role_title").map((k) => ({ term: k.term, acronym: k.acronym, tier: k.tier })), [], []).includes("LinkedIn"));
+  assert.deepEqual(toolsIn("Follow us on LinkedIn"), []);
+
+  const use = profile("Account Executive\nYou will source enterprise prospects. Sourced enterprise prospects via LinkedIn is a plus.\nRequired: Salesforce.");
+  assert.ok(use.keywords.some((k) => k.term === "LinkedIn"), use.keywords.map((k) => k.term).join(" | "));
+  assert.deepEqual(toolsIn("Sourced enterprise prospects via LinkedIn"), ["LinkedIn"]);
+  assert.ok(profile("Account Executive\nRequired: LinkedIn outreach and Salesforce.").keywords.some((k) => k.term === "LinkedIn"));
+  // Sales Navigator in a footer-style sentence does not smuggle LinkedIn in either.
+  assert.ok(!profile("Account Executive\nRequired: LinkedIn Sales Navigator.").keywords.some((k) => k.term === "LinkedIn"));
+});

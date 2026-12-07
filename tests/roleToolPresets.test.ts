@@ -15,8 +15,11 @@ import { choicesForWin } from "../src/lib/tailor/evidence.ts";
 import { handleTailor } from "../src/lib/tailor/service.ts";
 import { TargetJobInputSchema } from "../src/lib/tailor/contract.ts";
 import { analyzeTargetCompany } from "../src/lib/target/analyzer.ts";
-import { toolsIn } from "../src/lib/linkedin/text.ts";
+import { PRODUCT_VOCABULARY, toolsIn } from "../src/lib/linkedin/text.ts";
+import { honestGaps } from "../src/lib/tailor/gaps.ts";
 import {
+  attestedToolNames,
+  catalogMentionSpans,
   MIN_PRESET_TOOLS_PER_TIER,
   ROLE_TRACK_TOOL_PRESETS,
   TOOL_ALIAS_MAP,
@@ -428,4 +431,105 @@ test("RP-12 UI: both preset tiers are visible on the role card, no legacy 3-chip
     assert.ok(!/Revenue Intelligence/.test(src), `${f}: legacy "Revenue Intelligence & CRM" chip block`);
     assert.ok(!/\buppercase\b/.test(src), `${f}: uses uppercase`);
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// SQL vs Excel/SQL compound disambiguation (analyzer, Skills sync, honest gaps, LinkedIn)
+// ---------------------------------------------------------------------------------------------
+
+/** One-role candidate whose only role runs on `track` with exactly `tools` selected. */
+const oneRole = (track: RoleTrack, tools: string[], resumeTrack: RoleTrack = track): ResumeData => {
+  const r = fixture();
+  r.roleTrack = resumeTrack;
+  r.workExperience = [r.workExperience[0]];
+  let role = r.workExperience[0];
+  role.roleTrackOverride = track;
+  role.scopeHeader.roleTools = [];
+  for (const t of tools) role = setRoleTool(role, track, t, true);
+  r.workExperience = [role];
+  return r;
+};
+const jdProfile = (txt: string) => analyzeTargetCompany({ jobDescriptionText: txt, jobPostingUrl: "", companyMissionNotes: "" });
+const termsOf = (txt: string) => jdProfile(txt).keywords.map((k) => k.term);
+
+test("RP-14 a JD that asks for Excel/SQL never yields standalone SQL, Structured Query Language or Excel; a SQL-only candidate is not a JD match; Excel/SQL holders have no gaps", () => {
+  const jd = "Sales Operations Manager\nRequired: Excel/SQL and Salesforce.";
+  const target = jdProfile(jd);
+  const terms = target.keywords.map((k) => k.term);
+  for (const t of ["Excel/SQL", "Salesforce"]) assert.ok(terms.includes(t), `${t}: ${terms.join(" | ")}`);
+  for (const t of ["SQL", "Structured Query Language", "Excel"]) assert.ok(!terms.includes(t), `${t} leaked out of Excel/SQL`);
+  assert.ok(!target.keywords.some((k) => k.acronym === "SQL"), "no keyword carries the SQL acronym");
+
+  // Candidate A: REVOPS role with ONLY standalone SQL, target track SDR_BDR.
+  const a = oneRole("REVOPS", ["SQL"], "SDR_BDR");
+  const planA = buildToolSyncPlan(a, target);
+  const sqlA = planA.items.find((i) => i.tool === "SQL")!;
+  assert.equal(sqlA.relevance, "other");
+  assert.equal(sqlA.tier, null);
+  assert.equal(sqlA.badge, "Other Verified Tool");
+  assert.ok(!planA.recommended.includes("SQL"), "SQL alone is not recommended for an Excel/SQL JD");
+  assert.deepEqual(jdToolGaps(a, target), ["Excel/SQL", "Salesforce"], "standalone SQL does not satisfy Excel/SQL");
+
+  // Candidate B: SALES_OPS_MANAGEMENT role with Excel/SQL + Salesforce.
+  const b = oneRole("SALES_OPS_MANAGEMENT", ["Excel/SQL", "Salesforce"]);
+  const planB = buildToolSyncPlan(b, target);
+  for (const t of ["Excel/SQL", "Salesforce"]) assert.equal(planB.items.find((i) => i.tool === t)!.relevance, "jd-tier1", t);
+  assert.deepEqual(jdToolGaps(b, target), []);
+  const termsB = target.keywords.filter((k) => k.category !== "role_title").map((k) => ({ term: k.term, acronym: k.acronym, tier: k.tier }));
+  assert.deepEqual(honestGaps(b, termsB, [], []), [], "verified Excel/SQL + Salesforce leaves no honest gap (no Structured Query Language / Excel)");
+  // The same JD still reports the compound for the SQL-only candidate.
+  assert.deepEqual(honestGaps(a, termsB, [], []).sort(), ["Excel/SQL", "Salesforce"]);
+});
+
+test("RP-14b compounds attest their components one way: Excel/SQL -> Excel + SQL, SQL/BI -> SQL; a component never attests the compound", () => {
+  assert.deepEqual(attestedToolNames("Excel/SQL"), ["Excel/SQL", "Excel", "SQL"]);
+  assert.deepEqual(attestedToolNames("Excel & SQL"), ["Excel/SQL", "Excel", "SQL"], "aliases resolve first");
+  assert.deepEqual(attestedToolNames("SQL/BI"), ["SQL/BI", "SQL"]);
+  assert.deepEqual(attestedToolNames("SQL"), ["SQL"]);
+  assert.deepEqual(attestedToolNames("Slack"), ["Slack"]);
+  const r = oneRole("REVOPS", ["Excel/SQL"]);
+  const sqlTerm = [{ term: "Structured Query Language", acronym: "SQL", tier: 1 as const }];
+  assert.deepEqual(honestGaps(r, sqlTerm, [], []), [], "Excel/SQL satisfies SQL");
+  assert.deepEqual(honestGaps(r, [{ term: "Excel", acronym: "", tier: 1 }], [], []), [], "Excel/SQL satisfies Excel");
+  assert.deepEqual(honestGaps(oneRole("REVOPS", ["SQL/BI"]), sqlTerm, [], []), [], "SQL/BI satisfies SQL");
+  assert.deepEqual(honestGaps(oneRole("REVOPS", ["SQL"]), [{ term: "Excel/SQL", acronym: "", tier: 1 }], [], []), ["Excel/SQL"], "SQL never satisfies Excel/SQL");
+  assert.deepEqual(honestGaps(oneRole("REVOPS", ["SQL/BI"]), [{ term: "Excel", acronym: "", tier: 1 }], [], []), ["Excel"], "SQL/BI does not attest Excel");
+  // Ranking: a held compound answers a JD that names its component.
+  const sqlJd = jdProfile("RevOps Manager\nRequired: SQL.");
+  const held = buildToolSyncPlan(oneRole("REVOPS", ["Excel/SQL"]), sqlJd).items.find((i) => i.tool === "Excel/SQL")!;
+  assert.equal(held.relevance, "jd-tier1");
+  assert.deepEqual(jdToolGaps(oneRole("REVOPS", ["Excel/SQL"]), sqlJd), []);
+});
+
+test("RP-15 a JD that requires standalone SQL keeps SQL as an unverified gap (no merge with Structured Query Language drops it)", () => {
+  const target = jdProfile("RevOps Manager\nRequired: SQL, Snowflake, Looker.");
+  const empty = oneRole("REVOPS", []);
+  assert.equal(verifiedToolInventory(empty).length, 0, "fixture selects no tool");
+  assert.deepEqual(jdToolGaps(empty, target).sort(), ["Looker", "SQL", "Snowflake"]);
+  assert.deepEqual(jdToolGaps(oneRole("REVOPS", ["SQL"]), target).sort(), ["Looker", "Snowflake"], "verified SQL clears only SQL");
+  assert.deepEqual(jdToolGaps(oneRole("REVOPS", ["Snowflake", "Looker", "SQL"]), target), []);
+  // "Structured Query Language (SQL)" spelled out is the same tool and the same gap.
+  const spelled = jdProfile("RevOps Manager\nRequired: Structured Query Language (SQL) and Looker.");
+  assert.deepEqual(jdToolGaps(empty, spelled).sort(), ["Looker", "SQL"]);
+  // SQL/BI is its own tool: it names SQL only inside the longer mention.
+  assert.ok(!termsOf("Sales Operations Manager\nRequired: SQL/BI.").includes("SQL"));
+  assert.ok(termsOf("Sales Operations Manager\nRequired: SQL/BI.").includes("SQL/BI"));
+});
+
+test("RP-16 LinkedIn toolsIn: a legacy word inside a confirmed catalog tool is never a second tool", () => {
+  assert.deepEqual(toolsIn("Built forecasting models in Excel/SQL and SQL/BI"), ["Excel/SQL", "SQL/BI"]);
+  assert.deepEqual(toolsIn("Excel & SQL reporting"), ["Excel/SQL"]);
+  // A genuinely separate Excel mention still counts.
+  assert.deepEqual(toolsIn("Built Excel pivot tables and Excel/SQL models").sort(), ["Excel", "Excel/SQL"]);
+  assert.deepEqual(toolsIn("Excel"), ["Excel"]);
+  // Catalog-covered names are not duplicated in the legacy vocabulary.
+  for (const name of PRODUCT_VOCABULARY) assert.equal(findCatalogTool(name), undefined, `${name} is a catalog tool, not legacy vocabulary`);
+  for (const [name, text] of [["Snowflake", "Modeled pipeline data in Snowflake"], ["Zendesk", "Resolved tickets in Zendesk"], ["Asana", "Planned launches in Asana"]] as const) {
+    assert.ok(!PRODUCT_VOCABULARY.includes(name), `${name} is owned by the catalog`);
+    assert.deepEqual(toolsIn(text), [name], text);
+  }
+  assert.deepEqual(toolsIn("Reviewed Chorus call recordings"), ["Chorus"]);
+  assert.deepEqual(toolsIn("a chorus of voices"), []);
+  const spans = catalogMentionSpans("Built models in Excel/SQL");
+  assert.deepEqual(spans.map((s) => s.name), ["Excel/SQL"], "span suppression removes SQL inside Excel/SQL");
 });

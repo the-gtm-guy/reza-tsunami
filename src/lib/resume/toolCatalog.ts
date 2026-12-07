@@ -17,7 +17,10 @@
  *   - "brand"       distinctive names (ZoomInfo, Salesforce, Chili Piper ...): case-insensitive, word-bounded.
  *   - "capitalized" the original SDR/AE names that are also English words (Outreach, Gong, Clay,
  *                   Catalyst, Apollo, Seismic, Spiff): exact-case anywhere, or lower-case after
- *                   an explicit product cue ("using outreach"). Unchanged from tailoring Gate 1.
+ *                   an explicit product cue ("using outreach"). Unchanged from tailoring Gate 1,
+ *                   except "Outreach": lower-case "outreach" is an ordinary noun ("in outreach to
+ *                   finance leaders", "via outreach"), so only "using outreach" counts and only
+ *                   when no lower-case word follows it ("using outreach to book meetings" is prose).
  *   - "strict"      the new common-word names: EXACT case (Slack / SLACK) AND product context —
  *                   a product cue before it ("using Slack", "in Notion", "tools like Loom"), a
  *                   product noun after it ("Slack channels", "Notion workspace", "Make scenarios"),
@@ -70,7 +73,21 @@ export interface ToolEntry {
   readonly nouns: readonly string[];
   /** Extremely ambiguous spellings (Make, Close): only the narrowest product cues count. */
   readonly veryAmbiguous: boolean;
+  /**
+   * Which product cues may directly precede a strict spelling: "wide" (using/in/on/from ...),
+   * "narrow" (using/via/in ..., the default for `veryAmbiguous`) or "prospecting" (LinkedIn: only
+   * explicit tool syntax or a prospecting verb/noun before "on"; "Follow us on LinkedIn" is not use).
+   */
+  readonly cue: ToolCue;
+  /**
+   * Capitalized mode only: which cues make LOWER-CASE spellings a product. "all" keeps the original
+   * "using|with|in|via <name>" rule; "using" accepts only "using <name>" and rejects it when a
+   * lower-case word follows (the spelling is then an ordinary noun, e.g. "outreach").
+   */
+  readonly lowercaseCues: "all" | "using";
 }
+
+export type ToolCue = "wide" | "narrow" | "prospecting";
 
 interface Def {
   name: string;
@@ -81,6 +98,8 @@ interface Def {
   wholeOnlyAliases?: string[];
   nouns?: string[];
   veryAmbiguous?: boolean;
+  cue?: ToolCue;
+  lowercaseCues?: "all" | "using";
 }
 
 const def = (d: Def): ToolEntry => ({
@@ -92,6 +111,8 @@ const def = (d: Def): ToolEntry => ({
   wholeOnlyAliases: d.wholeOnlyAliases ?? [],
   nouns: d.nouns ?? [],
   veryAmbiguous: d.veryAmbiguous ?? false,
+  cue: d.cue ?? (d.veryAmbiguous ? "narrow" : "wide"),
+  lowercaseCues: d.lowercaseCues ?? "all",
 });
 
 export const TOOL_CATALOG: readonly ToolEntry[] = [
@@ -123,13 +144,14 @@ export const TOOL_CATALOG: readonly ToolEntry[] = [
     name: "LinkedIn",
     category: "prospecting-data",
     mode: "strict",
+    cue: "prospecting",
     nouns: ["outreach", "message", "messages", "inmail", "inmails", "prospecting", "sourcing", "social selling", "automation", "ads", "lead gen", "recruiter", "connection requests"],
   }),
   def({ name: "6sense", category: "prospecting-data" }),
   def({ name: "Demandbase", category: "prospecting-data" }),
 
   // 3. Sales Engagement, Email & Video
-  def({ name: "Outreach", category: "engagement-email-video", mode: "capitalized", aliases: ["Outreach.io"] }),
+  def({ name: "Outreach", category: "engagement-email-video", mode: "capitalized", aliases: ["Outreach.io"], lowercaseCues: "using" }),
   def({ name: "Salesloft", category: "engagement-email-video" }),
   def({
     name: "Lavender",
@@ -563,6 +585,10 @@ const STRICT_END = "(?![\\p{L}\\p{N}]|-[\\p{L}\\p{N}])";
 const CUE_WIDE =
   /(?:\b(?:using|use|used|via|with|in|on|within|inside|through|into|across|from|leveraging|leveraged|powered by|built in|built with|thanks to)\s+|(?:such as|including|e\.g\.?,?)\s+|\b(?:tools?|platforms?|software|stack|apps?|systems?|solutions?)\s+(?:like|such as|including)\s+|\b(?:tools?|stack|software|platforms?|tech|technologies|skills?|required|preferred|proficiency|experience|familiarity)\s*:\s*)$/i;
 const CUE_NARROW = /(?:\b(?:using|via|powered by|built in|built with|built using|configured in|automated in|automations? in|scenarios? in|workflows? in)\s+|\bin\s+|\b(?:tools?|stack|software|platforms?|tech|technologies|skills?|required|preferred)\s*:\s*|\b(?:tools?|platforms?|software)\s+(?:like|such as|including)\s+|(?:such as|including)\s+)$/i;
+// LinkedIn is named in almost every job-description footer ("Follow us on LinkedIn", "Active on
+// LinkedIn"), so its product cues are explicit tool syntax or a prospecting verb/noun before "on".
+const CUE_PROSPECTING =
+  /(?:\b(?:using|use|used|via|through|leveraging|leveraged|powered by|built in|built with)\s+|(?:such as|including)\s+|\b(?:tools?|platforms?|software)\s+(?:like|such as|including)\s+|\b(?:tools?|stack|software|platforms?|tech|technologies|skills?|required|preferred)\s*:\s*|\b(?:prospect(?:s|ing|ed)?|sourc(?:e|es|ed|ing)|outbound|messag(?:ed|ing)|social\s+selling|lead\s+gen(?:eration)?|networking)\s+(?:[\p{L}\p{N}'-]+\s+){0,3}(?:on|in|through|across)\s+)$/iu;
 const LIST_GAP = /^\s*(?:,|;|\/|&|\+|·|\||•|\band\b|\bor\b|,\s*(?:and|or)\b)\s*(?:(?:and|or)\s+)?$/i;
 
 interface Pattern {
@@ -589,7 +615,12 @@ const PATTERNS: Pattern[] = (() => {
         mode,
         text,
         exact: new RegExp(`${START}${src}${END}`, "gu"),
-        cued: new RegExp(`${START}(?:using|with|in|via)\\s+${src}${END}`, "giu"),
+        cued: new RegExp(
+          entry.lowercaseCues === "using"
+            ? `${START}using\\s+${src}${END}(?!\\s+(?!and\\b|or\\b)\\p{Ll})`
+            : `${START}(?:using|with|in|via)\\s+${src}${END}`,
+          "giu",
+        ),
       });
     } else {
       const upper = phraseSource(text.toUpperCase());
@@ -621,8 +652,9 @@ function nounAfter(text: string, end: number, nouns: readonly string[]): boolean
   return new RegExp(`^\\s+(?:${nouns.map(escapeRe).join("|")})(?![\\p{L}\\p{N}])`, "iu").test(rest);
 }
 
-function cueBefore(text: string, index: number, narrow: boolean): boolean {
-  return (narrow ? CUE_NARROW : CUE_WIDE).test(text.slice(Math.max(0, index - 40), index));
+function cueBefore(text: string, index: number, cue: ToolCue): boolean {
+  const re = cue === "narrow" ? CUE_NARROW : cue === "prospecting" ? CUE_PROSPECTING : CUE_WIDE;
+  return re.test(text.slice(Math.max(0, index - 48), index));
 }
 
 function scan(text: string): Hit[] {
@@ -643,8 +675,7 @@ function scan(text: string): Hit[] {
       for (const m of text.matchAll(p.exact!)) {
         const index = m.index!;
         const end = index + m[0].length;
-        const narrow = p.entry.veryAmbiguous;
-        const confirmed = cueBefore(text, index, narrow) || nounAfter(text, end, p.entry.nouns);
+        const confirmed = cueBefore(text, index, p.entry.cue) || nounAfter(text, end, p.entry.nouns);
         hits.push({ name: p.entry.name, entry: p.entry, index, end, confirmed, strictPattern: p });
       }
     }
@@ -720,6 +751,34 @@ export function countToolMentions(text: string, nameOrAlias: string): number {
     lastEnd = h.end;
   }
   return count;
+}
+
+/**
+ * Confirmed catalog mentions with their character spans (after contained-span suppression, so
+ * "SQL" inside "Excel/SQL" is not listed). Lets callers with their own non-catalog vocabulary
+ * ("Excel") avoid double-counting a word that is merely a component of a longer catalog tool.
+ */
+export function catalogMentionSpans(text: string): Array<{ name: string; index: number; end: number }> {
+  if (!text) return [];
+  return scan(text)
+    .filter((h) => h.confirmed)
+    .map((h) => ({ name: h.name, index: h.index, end: h.end }))
+    .sort((a, b) => a.index - b.index || b.end - a.end);
+}
+
+/**
+ * Compound catalog tools also attest their named components, one way only: "Excel/SQL" attests
+ * Excel and SQL, "SQL/BI" attests SQL. A standalone "SQL" never attests "Excel/SQL" or "SQL/BI".
+ */
+const COMPOUND_TOOL_PARTS: Readonly<Record<string, readonly string[]>> = {
+  "Excel/SQL": ["Excel", "SQL"],
+  "SQL/BI": ["SQL"],
+};
+
+/** Canonical name of a held tool plus every component it attests (lower-case comparison is the caller's). */
+export function attestedToolNames(held: string): string[] {
+  const name = normalizeToolName(held);
+  return [name, ...(COMPOUND_TOOL_PARTS[name] ?? [])];
 }
 
 /**

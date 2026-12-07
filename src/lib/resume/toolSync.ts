@@ -13,7 +13,7 @@
 import type { ResumeData, RoleTrack } from "../schema/resumeSchema.ts";
 import type { TargetCompanyProfile } from "../target/schema.ts";
 import { verifiedToolInventory } from "./roleTools.ts";
-import { expectedToolNamesFor, detectTools, findCatalogTool, normalizeToolName } from "./toolCatalog.ts";
+import { attestedToolNames, expectedToolNamesFor, detectTools, findCatalogTool, normalizeToolName } from "./toolCatalog.ts";
 
 export type ToolBadge = "Matches Target JD" | "Matches Target Track" | "Other Verified Tool";
 export type ToolRelevance = "jd-tier1" | "jd-tier2" | "jd-tier3" | "track" | "other";
@@ -56,21 +56,24 @@ type TargetLike = Pick<TargetCompanyProfile, "keywords" | "extractedJobDescripti
 /** Tier (1-3) at which the target names this tool, or null. Keyword list first, then the JD text. */
 export function jdTierForTool(tool: string, target: TargetLike | null): 1 | 2 | 3 | null {
   if (!target) return null;
-  const key = lc(normalizeToolName(tool));
+  // A held compound ("Excel/SQL") also answers a JD that names a component ("SQL"); a held
+  // component never answers a JD that names the compound.
+  const keys = new Set(attestedToolNames(tool).map(lc));
   let best: 1 | 2 | 3 | null = null;
   const consider = (tier: 1 | 2 | 3) => {
     if (best === null || tier < best) best = tier;
   };
   for (const k of target.keywords ?? []) {
     for (const n of [k.term, k.acronym]) {
-      if (n && lc(normalizeToolName(n)) === key) consider(k.tier);
+      if (n && keys.has(lc(normalizeToolName(n)))) consider(k.tier);
     }
   }
   if (best === null && target.extractedJobDescription) {
     const jd = target.extractedJobDescription;
     const catalog = findCatalogTool(tool);
+    const found = catalog ? detectTools(jd).map(lc) : [];
     const hit = catalog
-      ? detectTools(jd).includes(catalog.name)
+      ? attestedToolNames(catalog.name).some((n) => found.includes(lc(n)))
       : new RegExp(`(?<![\\p{L}\\p{N}])${tool.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(jd);
     if (hit) consider(2);
   }
@@ -120,11 +123,13 @@ export function jdToolGaps(
   target: Pick<TargetCompanyProfile, "keywords"> | null,
 ): string[] {
   if (!target) return [];
-  const verified = new Set(verifiedToolInventory(resume).map((v) => lc(v.name)));
+  // A verified compound ("Excel/SQL") also covers its components ("SQL"); the reverse never holds.
+  const verified = new Set(verifiedToolInventory(resume).flatMap((v) => attestedToolNames(v.name).map(lc)));
   const out: string[] = [];
   for (const k of target.keywords ?? []) {
-    if (k.category !== "tool") continue;
-    const entry = findCatalogTool(k.term);
+    // Tool keywords resolve by term; a curated keyword whose ACRONYM is a catalog tool
+    // ("Structured Query Language (SQL)") is that tool even though its category is hard_skill.
+    const entry = (k.category === "tool" ? findCatalogTool(k.term) : undefined) ?? (k.acronym ? findCatalogTool(k.acronym) : undefined);
     if (!entry || verified.has(lc(entry.name)) || out.includes(entry.name)) continue;
     out.push(entry.name);
   }

@@ -387,7 +387,10 @@ export function choicesForWin(resume: ResumeData, roleId: string, bulletId: stri
   if ([...elsewhere].some(t => t && t.length <= 60 && !declared.has(lc(normalizeToolName(t))) && mentions(prose, normalizeToolName(t)) && !companyOwnsTool(role.company, t))) return [];
   // A global skill is never a tool source. In explicit instrumental syntax it can
   // disqualify an unconfirmed name without treating every ordinary skill word as a brand.
+  // A catalog tool whose lower-case spelling is an ordinary noun ("outreach") is judged only by the
+  // catalog matcher above, so "via outreach to finance buyers" is not read as the Outreach product.
   if (resume.skills.some(t => t && t.length <= 60 && !declared.has(lc(normalizeToolName(t))) &&
+    findCatalogTool(t)?.lowercaseCues !== "using" &&
     new RegExp(`\\b(?:using|via|configuring|deploying|integrating|working in) ${escape(t)}(?![\\p{L}\\p{N}])`, "iu").test(prose))) return [];
   const measured = kpi ? measurement(outcome, kpi, inventory(s, track), track) : null;
   if (kpi ? !measured : category === "outcome" || numeric(outcome) || /\b(?:achieved|reached|met|beat|exceeded|missed|above|below|over|under|surpassed|exceeding) (?:the |my |our )?(?:quota|target)\b/i.test(outcome)) return [];

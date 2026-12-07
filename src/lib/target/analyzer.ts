@@ -6,7 +6,7 @@ import {
   SDR_STACK_TAGS,
 } from "../schema/resumeSchema.ts";
 import type { TargetJobInput } from "../tailor/contract.ts";
-import { TOOL_NAMES, countToolMentions, findCatalogTool } from "../resume/toolCatalog.ts";
+import { TOOL_NAMES, catalogMentionSpans, countToolMentions, findCatalogTool } from "../resume/toolCatalog.ts";
 import { detectAtsPlatform } from "./atsDetect.ts";
 import {
   TargetCompanyProfileSchema,
@@ -194,6 +194,25 @@ function countWholePhrase(text: string, phrase: string, caseSensitive = false): 
     caseSensitive ? "gu" : "giu",
   );
   return Array.from(text.matchAll(re)).length;
+}
+
+/**
+ * Whole-phrase count for a tool that is NOT in the shared catalog ("Excel", "Python"), ignoring
+ * matches that are only a component of a longer confirmed catalog tool: "Excel" inside "Excel/SQL"
+ * is part of that compound, not a separate requirement.
+ */
+function countOutsideCatalogSpans(text: string, phrase: string): number {
+  const clean = phrase.trim();
+  if (!clean) return 0;
+  const spans = catalogMentionSpans(text);
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(clean)}(?![\\p{L}\\p{N}])`, "giu");
+  let n = 0;
+  for (const m of text.matchAll(re)) {
+    const i = m.index!, e = i + m[0].length;
+    if (spans.some((s) => s.index <= i && e <= s.end && s.end - s.index > e - i)) continue;
+    n++;
+  }
+  return n;
 }
 
 /**
@@ -405,8 +424,16 @@ export function extractThreeTierKeywords(
 
     for (const name of names) {
       const shortAcronym = name === spec.acronym && name.length <= 4 && /^[A-Z0-9/&]+$/.test(name);
+      // A name that resolves to a catalog tool ("SQL") is counted with the shared context-aware
+      // matcher so "Excel/SQL" and "SQL/BI" never emit a standalone SQL. Other tool names that are
+      // only a component of a longer catalog tool ("Excel" in "Excel/SQL") are suppressed too.
+      const viaCatalog = spec.catalog || (name === spec.acronym && !!findCatalogTool(name));
       const countIn = (t: string) =>
-        spec.catalog ? countToolMentions(t, name) : countWholePhrase(t, name, shortAcronym);
+        viaCatalog
+          ? countToolMentions(t, name)
+          : spec.category === "tool"
+            ? countOutsideCatalogSpans(t, name)
+            : countWholePhrase(t, name, shortAcronym);
       const c = countIn(combinedText);
       if (c === 0) continue;
       totalCount += c;

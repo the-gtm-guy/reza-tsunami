@@ -41,6 +41,7 @@ import {
   validateToolName,
 } from "../src/lib/resume/toolCatalog.ts";
 import { makeSampleResume } from "../src/lib/sample/sampleResume.ts";
+import { toolsIn } from "../src/lib/linkedin/text.ts";
 
 /** The 16 tools requested for this release, in canonical spelling. */
 const REQUESTED = [
@@ -295,4 +296,66 @@ test("TC-11 scorecardTagsFor returns the union of the legacy typed array and rol
       assert.doesNotMatch(b.text, /Slack|Notion|Salesforce|Gong/);
     }
   }
+});
+
+test("TC-12 lower-case 'outreach' in ordinary prose is not the Outreach product; only explicit 'using outreach' syntax and the exact-case name count", () => {
+  for (const prose of [
+    "Increased meeting conversion 34% by personalizing messaging in outreach to finance buyers",
+    "Followed up via outreach to C-suite leaders",
+    "Scaled our outreach with senior buyers",
+    "Drove pipeline with outreach to churned accounts",
+    "Built a cadence using outreach to executive sponsors",
+    "personalizing outreach",
+    "finance-trigger outreach",
+    "in outreach",
+    "via outreach.",
+    "with outreach",
+  ]) {
+    assert.deepEqual(detectTools(prose), [], `prose read as the Outreach tool: ${prose}`);
+    assert.deepEqual(toolsIn(prose), [], `LinkedIn matcher read prose as a tool: ${prose}`);
+    assert.equal(mentionsTool(prose, "Outreach"), false, prose);
+    assert.equal(countToolMentions(prose, "Outreach"), 0, prose);
+  }
+  // Explicit product syntax and the product's own spelling still match.
+  for (const text of ["using outreach", "Ran sequences using outreach", "Built cadences using outreach, Gong and Clay", "Ran sequences using outreach and Gong"]) {
+    assert.ok(detectTools(text).includes("Outreach"), text);
+  }
+  for (const text of ["Ran sequences in Outreach", "Outreach.io sequences", "Used Outreach daily", "OUTREACH"]) {
+    assert.ok(detectTools(text).includes("Outreach"), text);
+  }
+  // The other original capitalized names keep their lower-case cued rule (tailoring Gate 1 deny check).
+  assert.deepEqual(detectTools("running reviews using gong"), ["Gong"]);
+  assert.deepEqual(detectTools("running reviews in gong"), ["Gong"]);
+});
+
+test("TC-13 LinkedIn needs product context: JD footers ('Follow us on LinkedIn') are not the tool; prospecting use and 'LinkedIn outreach' still are", () => {
+  for (const footer of [
+    "Follow us on LinkedIn",
+    "Active on LinkedIn",
+    "Find us on LinkedIn",
+    "Connect with us on LinkedIn",
+    "Message us on LinkedIn",
+    "Join our team on LinkedIn",
+    "Check us out on LinkedIn",
+    "Visit our LinkedIn page",
+    "Acme is hiring on LinkedIn today",
+  ]) {
+    assert.deepEqual(detectTools(footer), [], `footer read as the LinkedIn tool: ${footer}`);
+    assert.deepEqual(toolsIn(footer), [], footer);
+  }
+  for (const use of [
+    "Sourced enterprise prospects via LinkedIn",
+    "Sourced prospects via LinkedIn",
+    "LinkedIn outreach",
+    "Prospecting on LinkedIn",
+    "Messaging prospects on LinkedIn",
+    "Sourcing candidates on LinkedIn",
+    "using LinkedIn",
+    "Tools: LinkedIn",
+    "Salesforce, LinkedIn",
+  ]) {
+    assert.deepEqual(detectTools(use).includes("LinkedIn"), true, `LinkedIn use was dropped: ${use}`);
+  }
+  // The longer name still never double-counts.
+  assert.deepEqual(detectTools("Sourcing via LinkedIn Sales Navigator"), ["LinkedIn Sales Navigator"]);
 });
