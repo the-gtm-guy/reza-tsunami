@@ -11,7 +11,7 @@ import {
   SDR_STACK_TAGS,
 } from "../schema/resumeSchema.ts";
 import { containsTerm } from "../tailor/target.ts";
-import { detectTools, findCatalogTool } from "../resume/toolCatalog.ts";
+import { catalogMentionSpans, detectTools, findCatalogTool } from "../resume/toolCatalog.ts";
 
 export const METHODOLOGIES: readonly string[] = AE_METHODOLOGIES;
 
@@ -32,13 +32,9 @@ export const PRODUCT_VOCABULARY: readonly string[] = [
     ...CS_SCALABLE_SYSTEMS,
     ...NEW_TRACK_TOOLS,
     "Excel",
-    "Snowflake",
     "Python",
     "dbt",
     "Pardot",
-    "Chorus",
-    "Zendesk",
-    "Asana",
   ]),
 ].filter((name) => !findCatalogTool(name));
 
@@ -51,9 +47,17 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export function toolsIn(text: string): string[] {
   const t = text ?? "";
-  const legacy = PRODUCT_VOCABULARY.filter((name) =>
-    new RegExp(`(?<![\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "u").test(t)
-  ).filter((name, _i, all) => !all.some((o) => o !== name && o.includes(name) && new RegExp(esc(o)).test(t)));
+  const spans = catalogMentionSpans(t);
+  // A legacy name that only occurs as a component of a longer confirmed catalog tool ("Excel" in
+  // "Excel/SQL") is part of that mention, never a second tool.
+  const standalone = (name: string): boolean => {
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "gu");
+    return [...t.matchAll(re)].some((m) => {
+      const i = m.index!, e = i + m[0].length;
+      return !spans.some((s) => s.index <= i && e <= s.end && s.end - s.index > e - i);
+    });
+  };
+  const legacy = PRODUCT_VOCABULARY.filter(standalone).filter((name, _i, all) => !all.some((o) => o !== name && o.includes(name) && new RegExp(esc(o)).test(t)));
   return [...detectTools(t), ...legacy];
 }
 

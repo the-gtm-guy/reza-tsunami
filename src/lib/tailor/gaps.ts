@@ -17,7 +17,7 @@ import {
   sdmOf,
 } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
-import { findCatalogTool, normalizeToolName } from "../resume/toolCatalog.ts";
+import { attestedToolNames, findCatalogTool } from "../resume/toolCatalog.ts";
 import { termPresent } from "./target.ts";
 
 /** This index answers only “do we have evidence of this requirement anywhere?”
@@ -153,14 +153,16 @@ export function honestGaps(
   return terms
     .filter((t) => {
       // Common English ('outreach', 'excel') is not proof of having used that product.
-      // Catalog tools resolve through their aliases ("Claude" -> "Anthropic (Claude)"); the
+      // Catalog tools resolve through their aliases ("Anthropic (Claude)" -> "Claude"); the
       // candidate must hold the SAME canonical tool on a role. JD-only tools stay honest gaps.
       const cat = [t.term, t.acronym].map((n) => (n ? findCatalogTool(n) : undefined)).find(Boolean);
       const tool = cat?.name ?? products.find((p) =>
         [t.term, t.acronym].some((n) => p.toLowerCase() === n.toLowerCase()),
       );
+      // A verified compound ("Excel/SQL", "SQL/BI") also attests its components ("SQL", "Excel");
+      // a standalone component never attests the compound.
       return tool
-        ? !skills.some((s) => normalizeToolName(s).toLowerCase() === tool.toLowerCase())
+        ? !skills.some((s) => attestedToolNames(s).some((n) => n.toLowerCase() === tool.toLowerCase()))
         : ![...skills, ...labels, ...verifiedText].some((s) =>
             termPresent(s, t),
           );

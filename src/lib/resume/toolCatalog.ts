@@ -17,7 +17,10 @@
  *   - "brand"       distinctive names (ZoomInfo, Salesforce, Chili Piper ...): case-insensitive, word-bounded.
  *   - "capitalized" the original SDR/AE names that are also English words (Outreach, Gong, Clay,
  *                   Catalyst, Apollo, Seismic, Spiff): exact-case anywhere, or lower-case after
- *                   an explicit product cue ("using outreach"). Unchanged from tailoring Gate 1.
+ *                   an explicit product cue ("using outreach"). Unchanged from tailoring Gate 1,
+ *                   except "Outreach": lower-case "outreach" is an ordinary noun ("in outreach to
+ *                   finance leaders", "via outreach"), so only "using outreach" counts and only
+ *                   when no lower-case word follows it ("using outreach to book meetings" is prose).
  *   - "strict"      the new common-word names: EXACT case (Slack / SLACK) AND product context —
  *                   a product cue before it ("using Slack", "in Notion", "tools like Loom"), a
  *                   product noun after it ("Slack channels", "Notion workspace", "Make scenarios"),
@@ -60,11 +63,31 @@ export interface ToolEntry {
   readonly aliases: readonly string[];
   /** Extra spellings that are common English words: always matched with the strict rule. */
   readonly strictAliases: readonly string[];
+  /**
+   * Spellings that resolve ONLY when a whole value is a tool name (a selected chip, a Skills entry,
+   * the custom-tool box): "Monday" -> Monday.com. They are never matched in prose, where "on Monday"
+   * is a weekday.
+   */
+  readonly wholeOnlyAliases: readonly string[];
   /** Words that, directly after a strict spelling, make it a product ("Slack channels"). */
   readonly nouns: readonly string[];
   /** Extremely ambiguous spellings (Make, Close): only the narrowest product cues count. */
   readonly veryAmbiguous: boolean;
+  /**
+   * Which product cues may directly precede a strict spelling: "wide" (using/in/on/from ...),
+   * "narrow" (using/via/in ..., the default for `veryAmbiguous`) or "prospecting" (LinkedIn: only
+   * explicit tool syntax or a prospecting verb/noun before "on"; "Follow us on LinkedIn" is not use).
+   */
+  readonly cue: ToolCue;
+  /**
+   * Capitalized mode only: which cues make LOWER-CASE spellings a product. "all" keeps the original
+   * "using|with|in|via <name>" rule; "using" accepts only "using <name>" and rejects it when a
+   * lower-case word follows (the spelling is then an ordinary noun, e.g. "outreach").
+   */
+  readonly lowercaseCues: "all" | "using";
 }
+
+export type ToolCue = "wide" | "narrow" | "prospecting";
 
 interface Def {
   name: string;
@@ -72,8 +95,11 @@ interface Def {
   mode?: ToolMatchMode;
   aliases?: string[];
   strictAliases?: string[];
+  wholeOnlyAliases?: string[];
   nouns?: string[];
   veryAmbiguous?: boolean;
+  cue?: ToolCue;
+  lowercaseCues?: "all" | "using";
 }
 
 const def = (d: Def): ToolEntry => ({
@@ -82,8 +108,11 @@ const def = (d: Def): ToolEntry => ({
   mode: d.mode ?? "brand",
   aliases: d.aliases ?? [],
   strictAliases: d.strictAliases ?? [],
+  wholeOnlyAliases: d.wholeOnlyAliases ?? [],
   nouns: d.nouns ?? [],
   veryAmbiguous: d.veryAmbiguous ?? false,
+  cue: d.cue ?? (d.veryAmbiguous ? "narrow" : "wide"),
+  lowercaseCues: d.lowercaseCues ?? "all",
 });
 
 export const TOOL_CATALOG: readonly ToolEntry[] = [
@@ -98,7 +127,9 @@ export const TOOL_CATALOG: readonly ToolEntry[] = [
     veryAmbiguous: true,
   }),
   def({ name: "Chili Piper", category: "crm-routing", aliases: ["ChiliPiper", "Chilipiper"] }),
+  def({ name: "Calendly", category: "crm-routing" }),
   def({ name: "LeanData", category: "crm-routing", aliases: ["Lean Data"] }),
+  def({ name: "Openprise", category: "crm-routing" }),
 
   // 2. Prospecting & Data Enrichment
   def({ name: "ZoomInfo", category: "prospecting-data", aliases: ["Zoominfo"] }),
@@ -109,11 +140,18 @@ export const TOOL_CATALOG: readonly ToolEntry[] = [
     category: "prospecting-data",
     aliases: ["Sales Navigator", "Sales Nav", "LinkedIn Sales Nav"],
   }),
+  def({
+    name: "LinkedIn",
+    category: "prospecting-data",
+    mode: "strict",
+    cue: "prospecting",
+    nouns: ["outreach", "message", "messages", "inmail", "inmails", "prospecting", "sourcing", "social selling", "automation", "ads", "lead gen", "recruiter", "connection requests"],
+  }),
   def({ name: "6sense", category: "prospecting-data" }),
   def({ name: "Demandbase", category: "prospecting-data" }),
 
   // 3. Sales Engagement, Email & Video
-  def({ name: "Outreach", category: "engagement-email-video", mode: "capitalized", aliases: ["Outreach.io"] }),
+  def({ name: "Outreach", category: "engagement-email-video", mode: "capitalized", aliases: ["Outreach.io"], lowercaseCues: "using" }),
   def({ name: "Salesloft", category: "engagement-email-video" }),
   def({
     name: "Lavender",
@@ -134,6 +172,14 @@ export const TOOL_CATALOG: readonly ToolEntry[] = [
     mode: "strict",
     nouns: ["inbox", "email", "mail", "app", "ai"],
   }),
+  def({
+    name: "Nooks",
+    category: "engagement-email-video",
+    mode: "strict",
+    aliases: ["Nooks.ai"],
+    nouns: ["dialer", "ai", "calls", "call", "power dialer", "parallel dialer", "virtual salesfloor", "assistant"],
+  }),
+  def({ name: "Orum", category: "engagement-email-video", aliases: ["Orum.io"] }),
 
   // 4. Conversation Intelligence & Enablement
   def({ name: "Gong", category: "conversation-enablement", mode: "capitalized", aliases: ["Gong.io"] }),
@@ -148,39 +194,89 @@ export const TOOL_CATALOG: readonly ToolEntry[] = [
   def({ name: "Mindtickle", category: "conversation-enablement" }),
   def({ name: "Showpad", category: "conversation-enablement" }),
   def({ name: "Clari", category: "conversation-enablement" }),
+  def({
+    name: "Chorus",
+    category: "conversation-enablement",
+    mode: "strict",
+    aliases: ["Chorus.ai", "ZoomInfo Chorus"],
+    nouns: ["call", "calls", "recording", "recordings", "transcript", "transcripts", "conversation", "conversations", "intelligence", "insights", "ai"],
+  }),
+  def({
+    name: "Fathom",
+    category: "conversation-enablement",
+    mode: "strict",
+    aliases: ["Fathom.video"],
+    nouns: ["note", "notes", "notetaker", "recorder", "recording", "recordings", "summary", "summaries", "meeting", "meetings", "call", "calls", "ai", "video"],
+  }),
+  def({
+    name: "Trumpet",
+    category: "conversation-enablement",
+    mode: "strict",
+    nouns: ["mutual", "deal", "room", "rooms", "workspace", "dsr", "page", "pages", "ai", "digital"],
+  }),
+  def({
+    name: "Walnut",
+    category: "conversation-enablement",
+    mode: "strict",
+    aliases: ["Walnut.io"],
+    nouns: ["demo", "demos", "platform", "ai", "playground", "replica", "replicas", "interactive"],
+  }),
+  def({ name: "Storylane", category: "conversation-enablement" }),
 
   // 5. Customer Success & RevOps Analytics
   def({ name: "Gainsight", category: "cs-revops-analytics" }),
   def({ name: "ChurnZero", category: "cs-revops-analytics", aliases: ["Churn Zero"] }),
   def({ name: "Totango", category: "cs-revops-analytics" }),
+  def({
+    name: "Vitally",
+    category: "cs-revops-analytics",
+    mode: "strict",
+    aliases: ["Vitally.io"],
+    nouns: ["health", "dashboard", "dashboards", "workspace", "playbook", "playbooks", "account", "accounts", "traits", "ai"],
+  }),
+  def({ name: "Planhat", category: "cs-revops-analytics" }),
+  def({ name: "Zendesk", category: "cs-revops-analytics" }),
+  def({ name: "Intercom", category: "cs-revops-analytics" }),
   def({ name: "Catalyst", category: "cs-revops-analytics", mode: "capitalized" }),
   def({ name: "CaptivateIQ", category: "cs-revops-analytics", aliases: ["Captivate IQ"] }),
   def({ name: "Spiff", category: "cs-revops-analytics", mode: "capitalized" }),
+  def({ name: "QuotaPath", category: "cs-revops-analytics", aliases: ["Quota Path"] }),
+  def({ name: "DealHub", category: "cs-revops-analytics", aliases: ["Deal Hub"] }),
   def({ name: "Anaplan", category: "cs-revops-analytics" }),
   def({ name: "Marketo", category: "cs-revops-analytics", aliases: ["Adobe Marketo", "Marketo Engage"] }),
   def({ name: "Tableau", category: "cs-revops-analytics" }),
   def({ name: "Looker", category: "cs-revops-analytics", aliases: ["Looker Studio"] }),
   def({ name: "Power BI", category: "cs-revops-analytics", aliases: ["PowerBI", "Microsoft Power BI"] }),
   def({ name: "Excel/SQL", category: "cs-revops-analytics", aliases: ["Excel / SQL", "Excel & SQL", "Excel and SQL"] }),
+  def({ name: "SQL", category: "cs-revops-analytics" }),
+  def({
+    name: "Snowflake",
+    category: "cs-revops-analytics",
+    mode: "strict",
+    nouns: ["data", "warehouse", "warehouses", "cortex", "schema", "tables", "account", "pipelines", "sql", "environment"],
+  }),
   // Pre-existing RevOps preset (kept so every saved draft still resolves).
   def({ name: "SQL/BI", category: "cs-revops-analytics", aliases: ["SQL / BI"] }),
 
   // 6. AI, Automation & GTM Engineering
+  // Canonical names are the short product names. The PR #9 labels "Anthropic (Claude)" and
+  // "OpenAI (ChatGPT)" stay as aliases so saved drafts resolve to one entry and never duplicate.
   def({
-    name: "Anthropic (Claude)",
+    name: "Claude",
     category: "ai-automation",
-    aliases: ["Anthropic", "Anthropic Claude", "Claude AI", "Claude (Anthropic)"],
-    strictAliases: ["Claude"],
+    mode: "strict",
+    aliases: ["Anthropic", "Anthropic (Claude)", "Anthropic Claude", "Claude AI", "Claude (Anthropic)"],
     nouns: ["api", "code", "opus", "sonnet", "haiku", "projects", "desktop", "skills"],
   }),
   def({
-    name: "OpenAI (ChatGPT)",
+    name: "ChatGPT",
     category: "ai-automation",
-    aliases: ["OpenAI", "ChatGPT", "Chat GPT", "OpenAI ChatGPT"],
+    aliases: ["Chat GPT", "OpenAI", "OpenAI (ChatGPT)", "OpenAI ChatGPT"],
   }),
   def({ name: "Wispr Flow", category: "ai-automation", aliases: ["Wispr", "WisprFlow"] }),
   def({ name: "GitHub", category: "ai-automation", aliases: ["Github"] }),
   def({ name: "Zapier", category: "ai-automation" }),
+  def({ name: "Workato", category: "ai-automation" }),
   def({
     name: "Make",
     category: "ai-automation",
@@ -218,24 +314,101 @@ export const TOOL_CATALOG: readonly ToolEntry[] = [
     nouns: ["issue", "issues", "ticket", "tickets", "project", "projects", "cycle", "cycles", "roadmap", "board", "boards", "workspace"],
   }),
   def({ name: "Jira", category: "knowledge-collab", aliases: ["Atlassian Jira"] }),
+  def({ name: "Asana", category: "knowledge-collab" }),
+  def({
+    name: "Monday.com",
+    category: "knowledge-collab",
+    aliases: ["monday.com", "Monday CRM", "Monday Work Management"],
+    wholeOnlyAliases: ["Monday"],
+  }),
+  def({ name: "DocuSign", category: "knowledge-collab", aliases: ["Docusign", "Docu Sign"] }),
+  def({ name: "PandaDoc", category: "knowledge-collab", aliases: ["Panda Doc"] }),
 ];
 
 export const TOOL_NAMES: readonly string[] = TOOL_CATALOG.map((t) => t.name);
 
 // ---------------------------------------------------------------------------------------------
-// Recommended quick-picks per role scorecard (8-10 each)
+// Per-track presets: two tiers shown immediately on every Tab 1 role card
 // ---------------------------------------------------------------------------------------------
 
-export const RECOMMENDED_TOOLS: Record<RoleTrack, readonly string[]> = {
-  SDR_BDR: ["Salesforce", "HubSpot", "Outreach", "Salesloft", "ZoomInfo", "Apollo", "Clay", "LinkedIn Sales Navigator", "Gong", "Lavender"],
-  ACCOUNT_EXECUTIVE: ["Salesforce", "HubSpot", "Gong", "Clari", "LinkedIn Sales Navigator", "Outreach", "Salesloft", "ZoomInfo", "Chili Piper", "Loom"],
-  CUSTOMER_SUCCESS: ["Salesforce", "Gainsight", "ChurnZero", "Totango", "Catalyst", "HubSpot", "Gong", "Slack", "Tableau", "Loom"],
-  GENERAL: ["Slack", "Notion", "Jira", "Linear", "GitHub", "Excel/SQL", "Tableau", "Zapier", "Anthropic (Claude)", "OpenAI (ChatGPT)"],
-  SALES_DEVELOPMENT_MANAGER: ["Salesforce", "HubSpot", "Outreach", "Salesloft", "Gong", "Clay", "Apollo", "ZoomInfo", "Clari", "Chili Piper"],
-  SALES_ENABLEMENT: ["Highspot", "Seismic", "Mindtickle", "Showpad", "Gong", "Salesforce", "Clari", "Fireflies.ai", "Loom", "Notion"],
-  REVOPS: ["Salesforce", "HubSpot", "Clari", "LeanData", "Clay", "Gong", "Marketo", "Tableau", "Looker", "Chili Piper"],
-  SALES_OPS_MANAGEMENT: ["Salesforce", "Clari", "CaptivateIQ", "Spiff", "Anaplan", "Excel/SQL", "Gong", "Tableau", "Power BI", "Looker"],
+export interface RoleTrackToolPreset {
+  /** "Highly expected": the core stack hiring managers expect for this track. */
+  readonly expected: readonly string[];
+  /** "Nice-to-have & modern stack": AI, enrichment, video and workflow tools. */
+  readonly niceToHave: readonly string[];
+}
+
+/**
+ * The single canonical preset map. Every name must be a catalog tool in canonical spelling, the two
+ * tiers of a track are disjoint, and each tier holds at least MIN_PRESET_TOOLS_PER_TIER tools.
+ * Presets are only a starting point: any catalog tool can still be picked on any track, and custom
+ * tools can be added.
+ */
+export const ROLE_TRACK_TOOL_PRESETS: Readonly<Record<RoleTrack, RoleTrackToolPreset>> = {
+  SDR_BDR: {
+    expected: ["Salesforce", "HubSpot", "ZoomInfo", "Apollo", "Outreach", "Salesloft", "LinkedIn Sales Navigator", "Gong", "Nooks", "Orum", "Clay", "Chili Piper", "Slack"],
+    niceToHave: ["LinkedIn", "Claude", "ChatGPT", "n8n", "Loom", "Lavender", "Close CRM", "Fireflies.ai", "6sense", "Demandbase", "Wispr Flow", "Superhuman", "Notion"],
+  },
+  ACCOUNT_EXECUTIVE: {
+    expected: ["Salesforce", "HubSpot", "Gong", "Clari", "ZoomInfo", "LinkedIn Sales Navigator", "Outreach", "Salesloft", "Chili Piper", "DocuSign", "PandaDoc", "Slack"],
+    niceToHave: ["Apollo", "Clay", "Close CRM", "Loom", "Lavender", "Claude", "ChatGPT", "Fireflies.ai", "Fathom", "Chorus", "Calendly", "6sense", "Demandbase", "Trumpet", "Walnut", "Notion", "Superhuman", "Wispr Flow"],
+  },
+  CUSTOMER_SUCCESS: {
+    expected: ["Gainsight", "ChurnZero", "Totango", "Catalyst", "Vitally", "Planhat", "Salesforce", "HubSpot", "Gong", "Slack", "Notion", "Loom"],
+    niceToHave: ["Clari", "Fireflies.ai", "Zendesk", "Intercom", "Jira", "Linear", "DocuSign", "PandaDoc", "Claude", "ChatGPT", "n8n", "Zapier", "Looker", "Tableau", "Wispr Flow"],
+  },
+  SALES_DEVELOPMENT_MANAGER: {
+    expected: ["Salesforce", "HubSpot", "Outreach", "Salesloft", "Gong", "Clari", "ZoomInfo", "Apollo", "Clay", "Nooks", "Orum", "LinkedIn Sales Navigator", "Chili Piper", "Slack"],
+    niceToHave: ["LinkedIn", "Loom", "Lavender", "Claude", "ChatGPT", "n8n", "Fireflies.ai", "6sense", "Demandbase", "Close CRM", "Notion", "Looker", "Tableau", "Superhuman"],
+  },
+  SALES_ENABLEMENT: {
+    expected: ["Highspot", "Seismic", "Mindtickle", "Showpad", "Gong", "Salesforce", "HubSpot", "Clari", "Notion", "Loom", "Slack"],
+    niceToHave: ["Outreach", "Salesloft", "Nooks", "Orum", "Lavender", "Fireflies.ai", "Claude", "ChatGPT", "Walnut", "Storylane", "Trumpet", "n8n", "Obsidian", "Wispr Flow"],
+  },
+  REVOPS: {
+    expected: ["Salesforce", "HubSpot", "Clari", "Gong", "LeanData", "Chili Piper", "Clay", "ZoomInfo", "Apollo", "Marketo", "SQL", "Looker", "Tableau", "Slack", "Notion"],
+    niceToHave: ["n8n", "Zapier", "Make", "Workato", "GitHub", "Snowflake", "Power BI", "6sense", "Demandbase", "Outreach", "Salesloft", "CaptivateIQ", "Spiff", "Claude", "ChatGPT", "Openprise", "Close CRM"],
+  },
+  SALES_OPS_MANAGEMENT: {
+    expected: ["Salesforce", "HubSpot", "Clari", "CaptivateIQ", "Spiff", "QuotaPath", "Anaplan", "LeanData", "Chili Piper", "Gong", "Excel/SQL", "Tableau", "Looker", "Slack"],
+    niceToHave: ["Power BI", "ZoomInfo", "Clay", "Outreach", "Salesloft", "DealHub", "DocuSign", "Snowflake", "n8n", "Workato", "Zapier", "Notion", "Claude", "ChatGPT", "GitHub"],
+  },
+  GENERAL: {
+    expected: ["Slack", "Notion", "Salesforce", "HubSpot", "Loom", "Claude", "ChatGPT", "Excel/SQL", "Jira", "Linear"],
+    niceToHave: ["n8n", "Zapier", "Make", "GitHub", "Obsidian", "Superhuman", "Wispr Flow", "Fireflies.ai", "LinkedIn", "Tableau", "Looker", "Power BI", "Asana", "Monday.com"],
+  },
 };
+
+export const MIN_PRESET_TOOLS_PER_TIER = 10;
+
+export interface RoleTrackToolPresetEntries {
+  expected: ToolEntry[];
+  niceToHave: ToolEntry[];
+}
+
+/** Both preset tiers of a track as catalog entries (the Tab 1 role card renders these directly). */
+export function presetToolsFor(track: RoleTrack): RoleTrackToolPresetEntries {
+  const preset = ROLE_TRACK_TOOL_PRESETS[track] ?? { expected: [], niceToHave: [] };
+  const resolve = (names: readonly string[]) => names.map((n) => findCatalogTool(n)).filter((t): t is ToolEntry => !!t);
+  return { expected: resolve(preset.expected), niceToHave: resolve(preset.niceToHave) };
+}
+
+/**
+ * The "Highly expected" names of a track. Only this tier counts as "Matches Target Track" in the
+ * Skills sync: nice-to-have / modern-stack tools (Claude, Superhuman, ...) rank as other verified
+ * tools unless the job description itself names them.
+ */
+export function expectedToolNamesFor(track: RoleTrack): string[] {
+  return [...(ROLE_TRACK_TOOL_PRESETS[track]?.expected ?? [])];
+}
+
+/**
+ * Legacy compact quick-pick list (PR #9 API): the first ten "Highly expected" tools. Kept so older
+ * callers and saved expectations still resolve; the picker itself renders both full tiers.
+ */
+export const RECOMMENDED_TOOLS: Record<RoleTrack, readonly string[]> = Object.fromEntries(
+  (Object.keys(ROLE_TRACK_TOOL_PRESETS) as RoleTrack[]).map((t) => [t, ROLE_TRACK_TOOL_PRESETS[t].expected.slice(0, 10)]),
+) as unknown as Record<RoleTrack, readonly string[]>;
 
 export function recommendedToolsFor(track: RoleTrack): ToolEntry[] {
   return (RECOMMENDED_TOOLS[track] ?? []).map((n) => findCatalogTool(n)).filter((t): t is ToolEntry => !!t);
@@ -253,7 +426,7 @@ const key = (s: string) => clean(s).replace(/[\u200B-\u200D\uFEFF]/g, "").toLowe
 export const TOOL_ALIAS_MAP: Readonly<Record<string, string>> = (() => {
   const out: Record<string, string> = {};
   for (const t of TOOL_CATALOG) {
-    for (const a of [...t.aliases, ...t.strictAliases]) if (a !== t.name) out[a] = t.name;
+    for (const a of [...t.aliases, ...t.strictAliases, ...t.wholeOnlyAliases]) if (a !== t.name) out[a] = t.name;
   }
   // Variants that are the same spelling in another letter case, listed explicitly for the ATS map.
   out["SLACK"] = "Slack";
@@ -265,7 +438,7 @@ const BY_KEY: Map<string, ToolEntry> = (() => {
   const m = new Map<string, ToolEntry>();
   for (const t of TOOL_CATALOG) {
     m.set(key(t.name), t);
-    for (const a of [...t.aliases, ...t.strictAliases]) m.set(key(a), t);
+    for (const a of [...t.aliases, ...t.strictAliases, ...t.wholeOnlyAliases]) m.set(key(a), t);
   }
   return m;
 })();
@@ -379,7 +552,7 @@ export function searchTools(query: string, within: readonly ToolEntry[] = TOOL_C
   const q = key(query);
   if (!q) return [...within];
   const rank = (t: ToolEntry): number => {
-    const names = [t.name, ...t.aliases, ...t.strictAliases].map(key);
+    const names = [t.name, ...t.aliases, ...t.strictAliases, ...t.wholeOnlyAliases].map(key);
     if (names.some((n) => n === q)) return 0;
     if (names.some((n) => n.startsWith(q))) return 1;
     if (names.some((n) => n.includes(q))) return 2;
@@ -412,6 +585,10 @@ const STRICT_END = "(?![\\p{L}\\p{N}]|-[\\p{L}\\p{N}])";
 const CUE_WIDE =
   /(?:\b(?:using|use|used|via|with|in|on|within|inside|through|into|across|from|leveraging|leveraged|powered by|built in|built with|thanks to)\s+|(?:such as|including|e\.g\.?,?)\s+|\b(?:tools?|platforms?|software|stack|apps?|systems?|solutions?)\s+(?:like|such as|including)\s+|\b(?:tools?|stack|software|platforms?|tech|technologies|skills?|required|preferred|proficiency|experience|familiarity)\s*:\s*)$/i;
 const CUE_NARROW = /(?:\b(?:using|via|powered by|built in|built with|built using|configured in|automated in|automations? in|scenarios? in|workflows? in)\s+|\bin\s+|\b(?:tools?|stack|software|platforms?|tech|technologies|skills?|required|preferred)\s*:\s*|\b(?:tools?|platforms?|software)\s+(?:like|such as|including)\s+|(?:such as|including)\s+)$/i;
+// LinkedIn is named in almost every job-description footer ("Follow us on LinkedIn", "Active on
+// LinkedIn"), so its product cues are explicit tool syntax or a prospecting verb/noun before "on".
+const CUE_PROSPECTING =
+  /(?:\b(?:using|use|used|via|through|leveraging|leveraged|powered by|built in|built with)\s+|(?:such as|including)\s+|\b(?:tools?|platforms?|software)\s+(?:like|such as|including)\s+|\b(?:tools?|stack|software|platforms?|tech|technologies|skills?|required|preferred)\s*:\s*|\b(?:prospect(?:s|ing|ed)?|sourc(?:e|es|ed|ing)|outbound|messag(?:ed|ing)|social\s+selling|lead\s+gen(?:eration)?|networking)\s+(?:[\p{L}\p{N}'-]+\s+){0,3}(?:on|in|through|across)\s+)$/iu;
 const LIST_GAP = /^\s*(?:,|;|\/|&|\+|·|\||•|\band\b|\bor\b|,\s*(?:and|or)\b)\s*(?:(?:and|or)\s+)?$/i;
 
 interface Pattern {
@@ -438,7 +615,12 @@ const PATTERNS: Pattern[] = (() => {
         mode,
         text,
         exact: new RegExp(`${START}${src}${END}`, "gu"),
-        cued: new RegExp(`${START}(?:using|with|in|via)\\s+${src}${END}`, "giu"),
+        cued: new RegExp(
+          entry.lowercaseCues === "using"
+            ? `${START}using\\s+${src}${END}(?!\\s+(?!and\\b|or\\b)\\p{Ll})`
+            : `${START}(?:using|with|in|via)\\s+${src}${END}`,
+          "giu",
+        ),
       });
     } else {
       const upper = phraseSource(text.toUpperCase());
@@ -470,8 +652,9 @@ function nounAfter(text: string, end: number, nouns: readonly string[]): boolean
   return new RegExp(`^\\s+(?:${nouns.map(escapeRe).join("|")})(?![\\p{L}\\p{N}])`, "iu").test(rest);
 }
 
-function cueBefore(text: string, index: number, narrow: boolean): boolean {
-  return (narrow ? CUE_NARROW : CUE_WIDE).test(text.slice(Math.max(0, index - 40), index));
+function cueBefore(text: string, index: number, cue: ToolCue): boolean {
+  const re = cue === "narrow" ? CUE_NARROW : cue === "prospecting" ? CUE_PROSPECTING : CUE_WIDE;
+  return re.test(text.slice(Math.max(0, index - 48), index));
 }
 
 function scan(text: string): Hit[] {
@@ -492,13 +675,21 @@ function scan(text: string): Hit[] {
       for (const m of text.matchAll(p.exact!)) {
         const index = m.index!;
         const end = index + m[0].length;
-        const narrow = p.entry.veryAmbiguous;
-        const confirmed = cueBefore(text, index, narrow) || nounAfter(text, end, p.entry.nouns);
+        const confirmed = cueBefore(text, index, p.entry.cue) || nounAfter(text, end, p.entry.nouns);
         hits.push({ name: p.entry.name, entry: p.entry, index, end, confirmed, strictPattern: p });
       }
     }
   }
   hits.sort((a, b) => a.index - b.index || b.end - a.end);
+  // A shorter spelling inside a longer confirmed mention of a DIFFERENT tool is part of that mention:
+  // "LinkedIn" in "LinkedIn Sales Navigator", "SQL" in "Excel/SQL" or "SQL/BI". Never double-counted.
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const h = hits[i];
+    const inside = hits.some(
+      (o) => o !== h && o.entry !== h.entry && o.confirmed && o.index <= h.index && h.end <= o.end && o.end - o.index > h.end - h.index,
+    );
+    if (inside) hits.splice(i, 1);
+  }
   // Promote strict candidates that sit in a tool list next to a confirmed tool (or next to another
   // non-"very ambiguous" strict spelling, e.g. "Slack, Notion"). Iterate so a chain
   // ("Salesforce, Slack, Notion and Loom") confirms outward from the first distinctive name.
@@ -560,6 +751,34 @@ export function countToolMentions(text: string, nameOrAlias: string): number {
     lastEnd = h.end;
   }
   return count;
+}
+
+/**
+ * Confirmed catalog mentions with their character spans (after contained-span suppression, so
+ * "SQL" inside "Excel/SQL" is not listed). Lets callers with their own non-catalog vocabulary
+ * ("Excel") avoid double-counting a word that is merely a component of a longer catalog tool.
+ */
+export function catalogMentionSpans(text: string): Array<{ name: string; index: number; end: number }> {
+  if (!text) return [];
+  return scan(text)
+    .filter((h) => h.confirmed)
+    .map((h) => ({ name: h.name, index: h.index, end: h.end }))
+    .sort((a, b) => a.index - b.index || b.end - a.end);
+}
+
+/**
+ * Compound catalog tools also attest their named components, one way only: "Excel/SQL" attests
+ * Excel and SQL, "SQL/BI" attests SQL. A standalone "SQL" never attests "Excel/SQL" or "SQL/BI".
+ */
+const COMPOUND_TOOL_PARTS: Readonly<Record<string, readonly string[]>> = {
+  "Excel/SQL": ["Excel", "SQL"],
+  "SQL/BI": ["SQL"],
+};
+
+/** Canonical name of a held tool plus every component it attests (lower-case comparison is the caller's). */
+export function attestedToolNames(held: string): string[] {
+  const name = normalizeToolName(held);
+  return [name, ...(COMPOUND_TOOL_PARTS[name] ?? [])];
 }
 
 /**

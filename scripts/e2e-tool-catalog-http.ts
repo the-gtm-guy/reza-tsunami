@@ -14,7 +14,7 @@ import pdfParse from "pdf-parse/lib/pdf-parse.js";
 import { ResumeDataSchema, type ResumeData } from "../src/lib/schema/resumeSchema.ts";
 import { projectForTailoring, type TailorResult } from "../src/lib/tailor/contract.ts";
 import { setRoleTool } from "../src/lib/resume/roleTools.ts";
-import { applyJobRelevantTools, buildToolSyncPlan } from "../src/lib/resume/toolSync.ts";
+import { applyJobRelevantTools, buildToolSyncPlan, jdToolGaps } from "../src/lib/resume/toolSync.ts";
 import type { TargetCompanyProfile } from "../src/lib/target/schema.ts";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3100";
@@ -95,10 +95,10 @@ const post = (path: string, body: unknown) =>
   assert.equal(res.status, 200, await res.clone().text());
   const profile = (await res.json()) as TargetCompanyProfile;
   const terms = profile.keywords.map((k) => k.term);
-  for (const t of ["ZoomInfo", "Chili Piper", "Slack", "LinkedIn Sales Navigator", "Close CRM", "Fireflies.ai", "Anthropic (Claude)", "GitHub", "Clay", "Loom", "Lavender", "Wispr Flow", "Obsidian", "Notion", "Superhuman", "OpenAI (ChatGPT)"]) {
+  for (const t of ["ZoomInfo", "Chili Piper", "Slack", "LinkedIn Sales Navigator", "Close CRM", "Fireflies.ai", "Claude", "GitHub", "Clay", "Loom", "Lavender", "Wispr Flow", "Obsidian", "Notion", "Superhuman", "ChatGPT"]) {
     assert.ok(terms.includes(t), `${t} missing: ${terms.join(" | ")}`);
   }
-  for (const alias of ["ChiliPiper", "SLACK", "Sales Nav", "Close", "Fireflies", "Claude", "Github", "ChatGPT"]) assert.ok(!terms.includes(alias), alias);
+  for (const alias of ["ChiliPiper", "SLACK", "Sales Nav", "Close", "Fireflies", "Github"]) assert.ok(!terms.includes(alias), alias);
 
   const prose = await post("/api/analyze-target", {
     jobDescriptionText: "Job Title: Account Executive\nYou will close deals, pick up the slack, weigh the notion of value and make progress every week with a good flow of pipeline.",
@@ -106,6 +106,23 @@ const post = (path: string, body: unknown) =>
   const proseTerms = ((await prose.json()) as TargetCompanyProfile).keywords.map((k) => k.term);
   for (const t of ["Close CRM", "Slack", "Notion", "Make", "Wispr Flow"]) assert.ok(!proseTerms.includes(t), `${t} read from prose`);
   ok("analyze-target resolves aliases to canonical tools and ignores ordinary prose");
+
+  // Role-specific presets: the new common-word presets match in product context and never in prose.
+  const presetJd = await post("/api/analyze-target", {
+    jobDescriptionText: [
+      "Job Title: Account Executive",
+      "Required: LinkedIn Sales Navigator, Nooks, Chorus, Walnut, Trumpet, Fathom, DocuSign, PandaDoc and Calendly.",
+      "Preferred: Claude (Anthropic) and OpenAI (ChatGPT).",
+      "You will explore nooks and crannies of the territory, join a chorus of voices, sound a trumpet, sit at a walnut desk, and can't fathom a missed number; meet every Monday.",
+    ].join("\n"),
+  });
+  const presetTerms = ((await presetJd.json()) as TargetCompanyProfile).keywords.map((k) => k.term);
+  for (const t of ["LinkedIn Sales Navigator", "Nooks", "Chorus", "Walnut", "Trumpet", "Fathom", "DocuSign", "PandaDoc", "Calendly", "Claude", "ChatGPT"]) assert.ok(presetTerms.includes(t), `${t} missing: ${presetTerms.join(" | ")}`);
+  assert.ok(!presetTerms.includes("LinkedIn"), "LinkedIn Sales Navigator must not also yield LinkedIn");
+  assert.ok(!presetTerms.includes("Monday.com"), "Monday the weekday is not Monday.com");
+  assert.equal(new Set(presetTerms.map((t) => t.toLowerCase())).size, presetTerms.length, "no duplicate keyword");
+  assert.ok(!presetTerms.includes("Anthropic (Claude)") && !presetTerms.includes("OpenAI (ChatGPT)"), "legacy labels resolve to the canonical names");
+  ok("analyze-target recognizes the role-specific presets, disambiguates LinkedIn, and ignores the English words");
 }
 
 // 2. /api/parse-resume: alias-normalized Skills and per-role tools.
@@ -205,6 +222,44 @@ const post = (path: string, body: unknown) =>
   ok("synced Skills line is in real .docx/.pdf bytes and the header stays tool-free");
 }
 
+// 7. SQL vs Excel/SQL, lower-case "outreach" prose and LinkedIn footers over real /api/analyze-target.
+{
+  const analyze = async (jd: string) => {
+    const res = await post("/api/analyze-target", { jobDescriptionText: jd });
+    assert.equal(res.status, 200, await res.clone().text());
+    return (await res.json()) as TargetCompanyProfile;
+  };
+  const revops = fixture();
+  revops.workExperience = [revops.workExperience[0]];
+  revops.workExperience[0].roleTrackOverride = "REVOPS";
+  revops.workExperience[0].scopeHeader.roleTools = [];
+
+  // A JD that requires standalone SQL keeps SQL as an unverified gap next to Snowflake and Looker.
+  const sqlJd = await analyze("RevOps Manager\nRequired: SQL, Snowflake, Looker.");
+  assert.deepEqual(jdToolGaps(revops, sqlJd).sort(), ["Looker", "SQL", "Snowflake"], JSON.stringify(sqlJd.keywords.map((k) => k.term)));
+
+  // Excel/SQL is one compound requirement: no standalone SQL, Structured Query Language or Excel.
+  const compound = await analyze("Sales Operations Manager\nRequired: Excel/SQL and Salesforce.");
+  const compoundTerms = compound.keywords.map((k) => k.term);
+  assert.ok(compoundTerms.includes("Excel/SQL") && compoundTerms.includes("Salesforce"), compoundTerms.join(" | "));
+  for (const t of ["SQL", "Structured Query Language", "Excel"]) assert.ok(!compoundTerms.includes(t), `${t} leaked out of Excel/SQL`);
+  const sqlOnly = structuredClone(revops);
+  sqlOnly.workExperience[0] = setRoleTool(sqlOnly.workExperience[0], "REVOPS", "SQL", true);
+  const sqlItem = buildToolSyncPlan(sqlOnly, compound).items.find((i) => i.tool === "SQL")!;
+  assert.equal(sqlItem.relevance, "other", "a SQL-only candidate is not a JD match for Excel/SQL");
+
+  // Lower-case outreach prose and "Follow us on LinkedIn" footers are not tool requirements.
+  const prose = await analyze(
+    "Account Executive\nYou will own outreach to finance buyers and book meetings via outreach to C-suite leaders.\nFollow us on LinkedIn. Active on LinkedIn.\nRequired: Salesforce.",
+  );
+  const proseTerms = prose.keywords.map((k) => k.term);
+  assert.ok(!proseTerms.includes("Outreach") && !proseTerms.includes("LinkedIn"), proseTerms.join(" | "));
+  const real = await analyze("Account Executive\nRequired: Outreach and Salesforce. Sourced enterprise prospects via LinkedIn.");
+  const realTerms = real.keywords.map((k) => k.term);
+  assert.ok(realTerms.includes("Outreach") && realTerms.includes("LinkedIn"), realTerms.join(" | "));
+  ok("analyze-target: SQL gap kept, Excel/SQL is one tool, outreach prose and LinkedIn footers are not tools");
+}
+
 // Role-tool helper sanity (module under test, no HTTP): alias select/deselect round trip.
 {
   const r = fixture();
@@ -214,4 +269,4 @@ const post = (path: string, body: unknown) =>
   ok("alias select resolves to the canonical tool");
 }
 
-console.log(`# ${checks}/7 tool catalog HTTP checks passed against ${base}`);
+console.log(`# ${checks}/9 tool catalog HTTP checks passed against ${base}`);
