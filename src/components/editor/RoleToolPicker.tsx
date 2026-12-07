@@ -8,14 +8,16 @@ import {
   MAX_TOOL_NAME_LENGTH,
   findCatalogTool,
   groupedCatalog,
-  recommendedToolsFor,
+  presetToolsFor,
   searchTools,
 } from "../../lib/resume/toolCatalog";
 
 /**
- * Per-role tool picker for EVERY scorecard track. Recommended quick-picks first (8-10 for the
- * role's track), an instant search and a "Browse all tools" drawer grouped by the seven catalog
- * categories, and a "+ Add custom tool" box for anything not in the catalog. A selection is
+ * Per-role tool picker for EVERY scorecard track. Two preset chip groups are visible immediately on
+ * the role card (no accordion): "Highly expected for <track>" and "Nice-to-have & modern stack"
+ * (ROLE_TRACK_TOOL_PRESETS, at least 10 tools each), then an instant search and a "Browse all tools"
+ * drawer grouped by the seven catalog categories, and a "+ Add custom tool" box for anything not in
+ * the catalog. A selection is
  * verified evidence for THIS role only (tailoring Gate 1, Skills sync, LinkedIn, STAR prep) and is
  * never rendered in the Scope & Attainment Header.
  */
@@ -40,7 +42,7 @@ export function RoleToolPicker({ entry, track, onChange }: RoleToolPickerProps) 
 
   const selected = useMemo(() => selectedToolsOf(entry.scopeHeader, track), [entry.scopeHeader, track]);
   const selectedKeys = useMemo(() => new Set(selected.map((t) => t.toLowerCase())), [selected]);
-  const recommended = useMemo(() => recommendedToolsFor(track), [track]);
+  const presets = useMemo(() => presetToolsFor(track), [track]);
   const searching = query.trim().length > 0;
   const groups = useMemo(() => groupedCatalog(searching ? searchTools(query) : undefined), [query, searching]);
   const id = entry.id;
@@ -118,10 +120,17 @@ export function RoleToolPicker({ entry, track, onChange }: RoleToolPickerProps) 
 
       <div className="min-w-0">
         <span className="block text-[11px] font-medium text-slate-600">
-          Recommended for {ROLE_TRACK_META[track].shortLabel}
+          Highly expected for {ROLE_TRACK_META[track].shortLabel}
         </span>
-        <div className="mt-1 flex min-w-0 flex-wrap gap-1.5" data-testid={`role-tools-recommended-${id}`}>
-          {recommended.map((t) => renderChip(t.name))}
+        <div className="mt-1 flex min-w-0 flex-wrap gap-1.5" data-testid={`role-tools-expected-${id}`}>
+          {presets.expected.map((t) => renderChip(t.name))}
+        </div>
+      </div>
+
+      <div className="min-w-0">
+        <span className="block text-[11px] font-medium text-slate-600">Nice-to-have &amp; modern stack</span>
+        <div className="mt-1 flex min-w-0 flex-wrap gap-1.5" data-testid={`role-tools-nice-${id}`}>
+          {presets.niceToHave.map((t) => renderChip(t.name))}
         </div>
       </div>
 

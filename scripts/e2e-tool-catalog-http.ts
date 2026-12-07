@@ -95,10 +95,10 @@ const post = (path: string, body: unknown) =>
   assert.equal(res.status, 200, await res.clone().text());
   const profile = (await res.json()) as TargetCompanyProfile;
   const terms = profile.keywords.map((k) => k.term);
-  for (const t of ["ZoomInfo", "Chili Piper", "Slack", "LinkedIn Sales Navigator", "Close CRM", "Fireflies.ai", "Anthropic (Claude)", "GitHub", "Clay", "Loom", "Lavender", "Wispr Flow", "Obsidian", "Notion", "Superhuman", "OpenAI (ChatGPT)"]) {
+  for (const t of ["ZoomInfo", "Chili Piper", "Slack", "LinkedIn Sales Navigator", "Close CRM", "Fireflies.ai", "Claude", "GitHub", "Clay", "Loom", "Lavender", "Wispr Flow", "Obsidian", "Notion", "Superhuman", "ChatGPT"]) {
     assert.ok(terms.includes(t), `${t} missing: ${terms.join(" | ")}`);
   }
-  for (const alias of ["ChiliPiper", "SLACK", "Sales Nav", "Close", "Fireflies", "Claude", "Github", "ChatGPT"]) assert.ok(!terms.includes(alias), alias);
+  for (const alias of ["ChiliPiper", "SLACK", "Sales Nav", "Close", "Fireflies", "Github"]) assert.ok(!terms.includes(alias), alias);
 
   const prose = await post("/api/analyze-target", {
     jobDescriptionText: "Job Title: Account Executive\nYou will close deals, pick up the slack, weigh the notion of value and make progress every week with a good flow of pipeline.",
@@ -106,6 +106,23 @@ const post = (path: string, body: unknown) =>
   const proseTerms = ((await prose.json()) as TargetCompanyProfile).keywords.map((k) => k.term);
   for (const t of ["Close CRM", "Slack", "Notion", "Make", "Wispr Flow"]) assert.ok(!proseTerms.includes(t), `${t} read from prose`);
   ok("analyze-target resolves aliases to canonical tools and ignores ordinary prose");
+
+  // Role-specific presets: the new common-word presets match in product context and never in prose.
+  const presetJd = await post("/api/analyze-target", {
+    jobDescriptionText: [
+      "Job Title: Account Executive",
+      "Required: LinkedIn Sales Navigator, Nooks, Chorus, Walnut, Trumpet, Fathom, DocuSign, PandaDoc and Calendly.",
+      "Preferred: Claude (Anthropic) and OpenAI (ChatGPT).",
+      "You will explore nooks and crannies of the territory, join a chorus of voices, sound a trumpet, sit at a walnut desk, and can't fathom a missed number; meet every Monday.",
+    ].join("\n"),
+  });
+  const presetTerms = ((await presetJd.json()) as TargetCompanyProfile).keywords.map((k) => k.term);
+  for (const t of ["LinkedIn Sales Navigator", "Nooks", "Chorus", "Walnut", "Trumpet", "Fathom", "DocuSign", "PandaDoc", "Calendly", "Claude", "ChatGPT"]) assert.ok(presetTerms.includes(t), `${t} missing: ${presetTerms.join(" | ")}`);
+  assert.ok(!presetTerms.includes("LinkedIn"), "LinkedIn Sales Navigator must not also yield LinkedIn");
+  assert.ok(!presetTerms.includes("Monday.com"), "Monday the weekday is not Monday.com");
+  assert.equal(new Set(presetTerms.map((t) => t.toLowerCase())).size, presetTerms.length, "no duplicate keyword");
+  assert.ok(!presetTerms.includes("Anthropic (Claude)") && !presetTerms.includes("OpenAI (ChatGPT)"), "legacy labels resolve to the canonical names");
+  ok("analyze-target recognizes the role-specific presets, disambiguates LinkedIn, and ignores the English words");
 }
 
 // 2. /api/parse-resume: alias-normalized Skills and per-role tools.
@@ -214,4 +231,4 @@ const post = (path: string, body: unknown) =>
   ok("alias select resolves to the canonical tool");
 }
 
-console.log(`# ${checks}/7 tool catalog HTTP checks passed against ${base}`);
+console.log(`# ${checks}/8 tool catalog HTTP checks passed against ${base}`);

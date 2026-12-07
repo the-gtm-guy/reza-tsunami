@@ -13,7 +13,7 @@
 import type { ResumeData, RoleTrack } from "../schema/resumeSchema.ts";
 import type { TargetCompanyProfile } from "../target/schema.ts";
 import { verifiedToolInventory } from "./roleTools.ts";
-import { RECOMMENDED_TOOLS, detectTools, findCatalogTool, normalizeToolName } from "./toolCatalog.ts";
+import { expectedToolNamesFor, detectTools, findCatalogTool, normalizeToolName } from "./toolCatalog.ts";
 
 export type ToolBadge = "Matches Target JD" | "Matches Target Track" | "Other Verified Tool";
 export type ToolRelevance = "jd-tier1" | "jd-tier2" | "jd-tier3" | "track" | "other";
@@ -83,7 +83,7 @@ export function buildToolSyncPlan(
   opts: { maxTools?: number } = {},
 ): ToolSyncPlan {
   const maxTools = Math.max(1, opts.maxTools ?? DEFAULT_MAX_SYNCED_TOOLS);
-  const trackSet = new Set((RECOMMENDED_TOOLS[resume.roleTrack] ?? []).map(lc));
+  const trackSet = new Set(expectedToolNamesFor(resume.roleTrack).map(lc));
   const onResume = new Set(resume.skills.map(skillKey));
   const inventory = verifiedToolInventory(resume);
 

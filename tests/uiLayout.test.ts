@@ -263,3 +263,20 @@ test("UI-12 layout-only: toolchain pins, template ids and single-source modules 
   const common = read("src/components/templates/common.tsx");
   assert.ok(common.includes('width: "8.5in"'));
 });
+
+test("UI-13 role tool picker: both preset chip groups wrap cleanly, buttons never wrap, and no uppercase chrome", () => {
+  const picker = read("src/components/editor/RoleToolPicker.tsx");
+  assert.ok(!/\buppercase\b|\bnormal-case\b/.test(picker));
+  // Every chip container wraps (flex-wrap) and can shrink (min-w-0): presets can never overflow or clip.
+  for (const testId of ["role-tools-selected-", "role-tools-expected-", "role-tools-nice-"]) {
+    const at = picker.indexOf(`data-testid={\`${testId}`);
+    assert.ok(at > 0, testId);
+    assert.match(picker.slice(Math.max(0, at - 120), at), /flex min-w-0 flex-wrap gap-1\.5/, `${testId} wraps`);
+  }
+  assert.match(picker, /const chipBase = "shrink-0 whitespace-nowrap/);
+  // Every button is a nowrap chip or a nowrap action button.
+  for (const tag of [...picker.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0])) {
+    assert.match(tag, /whitespace-nowrap|\$\{chipBase\}/, tag.slice(0, 80).replace(/\s+/g, " "));
+  }
+  assert.ok(picker.includes("Highly expected for") && picker.includes("Nice-to-have &amp; modern stack"));
+});

@@ -363,7 +363,7 @@ export function choicesForWin(resume: ResumeData, roleId: string, bulletId: stri
   const lookup = lookupCatalog(track);
   const roleSelected = allowed.map((x) => lc(normalizeToolName(x)));
   for (const value of win.tools) {
-    // Aliases resolve to the catalog spelling ("Claude" -> "Anthropic (Claude)"); custom names stay as typed.
+    // Aliases resolve to the catalog spelling ("Anthropic (Claude)" -> "Claude"); custom names stay as typed.
     const t = normalizeToolName(flat(value)), known = lookup.find(x => lc(x) === lc(t));
     if (!t || t.length > 60 || !(findCatalogTool(t) || /^[\p{L}][\p{L}\p{N}+.# /&-]*$/u.test(t))) return [];
     const inRole = roleSelected.includes(lc(t));

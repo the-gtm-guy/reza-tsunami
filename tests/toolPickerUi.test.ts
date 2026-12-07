@@ -44,10 +44,11 @@ test("TU-2 every button in the new components stays on one line (whitespace-nowr
   assert.ok(selector.includes("min-w-0 rounded-lg border"));
 });
 
-test("TU-3 picker content: recommended quick-picks first, search, Browse all tools drawer by category, custom tool entry", () => {
+test("TU-3 picker content: two preset tiers first, search, Browse all tools drawer by category, custom tool entry", () => {
   const order = [
     "data-testid={`role-tools-selected-",
-    "data-testid={`role-tools-recommended-",
+    "data-testid={`role-tools-expected-",
+    "data-testid={`role-tools-nice-",
     "id={`role-tool-search-",
     "{browseOpen ? \"Hide all tools\" : \"Browse all tools\"}",
     "data-testid={`role-tools-drawer-",
@@ -55,7 +56,7 @@ test("TU-3 picker content: recommended quick-picks first, search, Browse all too
   ].map((s) => (s.startsWith("+ Add") ? picker.lastIndexOf(s) : picker.indexOf(s)));
   assert.ok(order.every((i) => i >= 0), JSON.stringify(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order, "sections appear in the specified order");
-  assert.ok(picker.includes("recommendedToolsFor(track)"));
+  assert.ok(picker.includes("presetToolsFor(track)"), "both preset tiers come from ROLE_TRACK_TOOL_PRESETS");
   assert.ok(picker.includes("groupedCatalog("), "drawer is grouped by the 7 catalog categories");
   assert.ok(picker.includes("searchTools(query)"));
   assert.ok(picker.includes('aria-expanded={browseOpen}'));

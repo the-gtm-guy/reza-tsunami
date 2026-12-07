@@ -153,7 +153,7 @@ export function honestGaps(
   return terms
     .filter((t) => {
       // Common English ('outreach', 'excel') is not proof of having used that product.
-      // Catalog tools resolve through their aliases ("Claude" -> "Anthropic (Claude)"); the
+      // Catalog tools resolve through their aliases ("Anthropic (Claude)" -> "Claude"); the
       // candidate must hold the SAME canonical tool on a role. JD-only tools stay honest gaps.
       const cat = [t.term, t.acronym].map((n) => (n ? findCatalogTool(n) : undefined)).find(Boolean);
       const tool = cat?.name ?? products.find((p) =>

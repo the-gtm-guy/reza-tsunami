@@ -45,8 +45,8 @@ import { makeSampleResume } from "../src/lib/sample/sampleResume.ts";
 /** The 16 tools requested for this release, in canonical spelling. */
 const REQUESTED = [
   "ZoomInfo",
-  "Anthropic (Claude)",
-  "OpenAI (ChatGPT)",
+  "Claude",
+  "ChatGPT",
   "Slack",
   "Chili Piper",
   "Clay",
@@ -68,7 +68,7 @@ const CATEGORY_CONTENT: Record<string, string[]> = {
   "engagement-email-video": ["Outreach", "Salesloft", "Lavender", "Loom", "Superhuman"],
   "conversation-enablement": ["Gong", "Fireflies.ai", "Highspot", "Seismic", "Mindtickle", "Showpad", "Clari"],
   "cs-revops-analytics": ["Gainsight", "ChurnZero", "Totango", "Catalyst", "CaptivateIQ", "Spiff", "Anaplan", "Marketo", "Tableau", "Looker", "Power BI", "Excel/SQL"],
-  "ai-automation": ["Anthropic (Claude)", "OpenAI (ChatGPT)", "Wispr Flow", "GitHub", "Zapier", "Make", "n8n"],
+  "ai-automation": ["Claude", "ChatGPT", "Wispr Flow", "GitHub", "Zapier", "Make", "n8n"],
   "knowledge-collab": ["Slack", "Notion", "Obsidian", "Linear", "Jira"],
 };
 
@@ -135,10 +135,10 @@ test("TC-4 ATS alias and normalization map resolves variants without duplicates"
     "Sales Navigator": "LinkedIn Sales Navigator",
     "Sales Nav": "LinkedIn Sales Navigator",
     Fireflies: "Fireflies.ai",
-    Anthropic: "Anthropic (Claude)",
-    Claude: "Anthropic (Claude)",
-    OpenAI: "OpenAI (ChatGPT)",
-    ChatGPT: "OpenAI (ChatGPT)",
+    Anthropic: "Claude",
+    "Anthropic (Claude)": "Claude",
+    OpenAI: "ChatGPT",
+    "OpenAI (ChatGPT)": "ChatGPT",
     Github: "GitHub",
   };
   for (const [alias, canonical] of Object.entries(expected)) {
@@ -201,8 +201,8 @@ test("TC-6 product context still matches: cues, product nouns and tool lists", (
   assert.deepEqual(detectTools("Make scenarios"), ["Make"]);
   assert.deepEqual(detectTools("automated handoffs via Make"), ["Make"]);
   assert.deepEqual(detectTools("using Close for outbound"), ["Close CRM"]);
-  assert.deepEqual(detectTools("built with Claude"), ["Anthropic (Claude)"]);
-  assert.deepEqual(detectTools("Claude API prompts"), ["Anthropic (Claude)"]);
+  assert.deepEqual(detectTools("built with Claude"), ["Claude"]);
+  assert.deepEqual(detectTools("Claude API prompts"), ["Claude"]);
   assert.deepEqual(detectTools("Obsidian vault of call notes"), ["Obsidian"]);
   assert.deepEqual(detectTools("Superhuman inbox zero"), ["Superhuman"]);
   assert.deepEqual(detectTools("ChiliPiper routing"), ["Chili Piper"]);
@@ -253,7 +253,7 @@ test("TC-9 instant search ranks exact and prefix matches first and spans aliases
   assert.equal(searchTools("clay")[0].name, "Clay");
   assert.equal(searchTools("chilipiper")[0].name, "Chili Piper");
   assert.equal(searchTools("sales nav")[0].name, "LinkedIn Sales Navigator");
-  assert.ok(searchTools("claude").some((t) => t.name === "Anthropic (Claude)"));
+  assert.ok(searchTools("claude").some((t) => t.name === "Claude"));
   assert.ok(searchTools("sql").some((t) => t.name === "Excel/SQL"));
   assert.ok(searchTools("analytics").every((t) => t.category === "cs-revops-analytics"));
   assert.equal(searchTools("").length, TOOL_CATALOG.length);
