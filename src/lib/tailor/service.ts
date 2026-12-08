@@ -17,6 +17,7 @@ import { auditRhythm } from "./audit.ts";
 import { configuredRanker, type Ranker, type RankPacket } from "./model.ts";
 import { atsClue, concepts, prepareRelevance, targetTerms } from "./target.ts";
 import { detectPivot, themesInText, verifiedTransferableThemes } from "../resume/pivot.ts";
+import { stakeholderProposalBoost } from "../resume/stakeholders.ts";
 
 /** Ranking weight for verified wording that shows a target-track capability (pivot roles only). */
 const TRANSFERABLE_WEIGHT = 4;
@@ -247,6 +248,7 @@ export async function handleTailor(
             // ranks ahead of wording that does not. Ranking never adds or alters a claim.
             score:
               scoreFor(p.text) +
+              stakeholderProposalBoost(p.text, r.activeStakeholders) +
               Math.min(TRANSFERABLE_CAP, TRANSFERABLE_WEIGHT * (p.transferable?.length ?? 0)),
           });
         }

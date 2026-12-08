@@ -36,13 +36,13 @@ function occurrence(tokens: string[], needle: string[], start: number): boolean 
 }
 
 const OUTCOME = new Set(bulletWords(`
-  accelerated accomplished achieved added advanced attained avoided booked boosted brought captured
-  closed contracted converted cut decreased delivered doubled drove earned eliminated exceeded
-  expanded generated grew hit improved increased lifted lowered maintained met netted preserved
-  prevented produced raised reached realized recovered reduced renewed rescued restored retained
-  returned reversed saved secured shortened shrank slashed sold sourced stabilized sustained
+  accelerated accomplished achieved added advanced attained avoided Averages averaged booked boosted brought captured
+  closed completed contracted converted cut decreased delivered doubled drove earned eliminated exceeded
+  expanded finished generated grew hit improved increased influenced lifted lowered maintained met netted placed preserved
+  prevented produced promoted raised ranked reached realized recovered reduced renewed rescued restored retained
+  returned reversed saved scheduled secured shortened shrank slashed sold sourced stabilized sustained
   surpassed tripled turned unlocked won yielded
-`));
+`.toLowerCase()));
 const TOOL_ACTION = new Set(bulletWords(`
   activating activated adopting adopted analyzing analyzed applying applied architecting architected
   auditing audited automating automated building built coaching coached configuring configured
@@ -87,7 +87,7 @@ function actionClause(tokens: string[]): { start: number; verb: number } | null 
 /** Some verified sources store a scalar ("127%"), others a complete phrase
  * ("127% of FY25 quota"). A bare scalar must be bound to its outcome in the lead;
  * never promote an early incidental date, activity count, or a detached percentage. */
-const METRIC_LABEL = /\b(?:quota|attainment|sqos?|sqls?|meetings?|pipeline|bookings?|revenue|arr|mrr|acv|tcv|grr|nrr|renewals?|deals?|win rate|conversion|expansion|retention|churn|growth|cycle time|lead time|cycle|turnaround|latency|uptime|throughput|defects?|error rate|accuracy|availability|sla|backlog|resolution time|costs?|time|savings?|hours?|minutes?|days?|seconds?|units?|incidents?|accounts?)\b/i;
+const METRIC_LABEL = /\b(?:quota|attainment|sqos?|sqls?|saos?|meetings?|show rate|acceptance|reply rate|opp-to-close|opportunity-to-close|rank|ranking|ramp|pipeline|bookings?|revenue|arr|mrr|acv|tcv|grr|nrr|renewals?|deals?|win rate|conversion|expansion|retention|churn|growth|cycle time|lead time|cycle|turnaround|latency|uptime|throughput|defects?|error rate|accuracy|availability|sla|backlog|resolution time|costs?|time|savings?|hours?|minutes?|days?|weeks?|months?|seconds?|units?|incidents?|accounts?)\b/i;
 const SCALAR = /^[~<>±+−-]?[$€£]?\d[\d,.]*(?:%|[kmbx])?$/i;
 function metricEnd(tokens: string[], index: number, needle: string[], clauseEnd: number): number | null {
   const end = index + needle.length; // one-based position of the last token

@@ -233,6 +233,18 @@ function FindingCard({
           </button>
         )}
 
+        {finding.ruleCode === "SDR_ACTIVITY_WITHOUT_CONVERSION_PROOF" && (
+          <button
+            type="button"
+            onClick={() =>
+              onFocusField(`proof-show-rate-${finding.experienceId}`)
+            }
+            className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800"
+          >
+            Add Show / Acceptance Rate (%)
+          </button>
+        )}
+
         {NEW_TRACK_FOCUS[finding.ruleCode] && (
           <button
             type="button"

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   RoleTrackSchema,
+  StakeholderLensSchema,
   WorkExperienceEntrySchema,
 } from "../../../../lib/schema/resumeSchema";
 import {
@@ -12,6 +13,7 @@ import {
 const ScanRequestSchema = z.object({
   roleTrack: RoleTrackSchema,
   workExperience: z.array(WorkExperienceEntrySchema),
+  activeStakeholders: z.array(StakeholderLensSchema).max(4).optional(),
 });
 
 /**

@@ -103,6 +103,7 @@ export function projectForTailoring(r: ResumeData): ResumeData {
       portfolioUrl: "",
     },
     templateSettings: { ...r.templateSettings },
+    ...(r.activeStakeholders ? { activeStakeholders: [...r.activeStakeholders] } : {}),
     workExperience: r.workExperience.map((e) => ({
       id: e.id,
       company: e.company,
@@ -127,7 +128,7 @@ export function projectForTailoring(r: ResumeData): ResumeData {
 }
 /** Bump when verification, token semantics, or the meaning of target tiers changes.
  * A receipt is ephemeral: do not log it, persist it, or use it as a cache key. */
-export const TAILOR_RULES_VERSION = "2026-12-06.3";
+export const TAILOR_RULES_VERSION = "2026-12-07.1";
 const digest = async (s: string) =>
   Array.from(
     new Uint8Array(

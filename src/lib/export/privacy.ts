@@ -4,8 +4,10 @@ import type { ResumeData } from "../schema/resumeSchema.ts";
  * block is resume content. Only remove private working material. Safe to use
  * both before transport and after server-side canonical schema validation. */
 export function projectForDownload(resume: ResumeData): ResumeData {
+  const { activeStakeholders: _stakeholders, ...publicResume } = resume;
+  void _stakeholders;
   return {
-    ...resume,
+    ...publicResume,
     contact: { ...resume.contact },
     workExperience: resume.workExperience.map(
       ({ interviewStarNotes: _notes, ...entry }) => ({

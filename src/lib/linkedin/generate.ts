@@ -16,11 +16,12 @@
  *    JD-only requirements go to honestGaps and are never pinned
  */
 import type { ResumeData, RoleTrack, WorkExperienceEntry } from "../schema/resumeSchema.ts";
-import { buildScopeHeader, acvBandLabel, formatUsdBand, findRawDollarFigures } from "../resume/scopeHeader.ts";
+import { buildScopeHeader, acvBandLabel, formatUsdBand, findRawDollarFigures, roleCustomAcvBand } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { isCurrentRole, isRoleMasked } from "../resume/mask.ts";
 import { attainmentPeriods, attainmentRows, quotaPeriodText } from "../resume/quotaPeriods.ts";
 import { aeAttainmentRows, aeEffectivePct, aePeriodText, isSubYearAeRow } from "../resume/aePeriods.ts";
+import { GTM_MOTION_LABELS, classifyBulletPrioritySlot, proofMetricsOf } from "../resume/stakeholders.ts";
 import { sdmOf } from "../schema/resumeSchema.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
 import { honestGaps as computeHonestGaps } from "../tailor/gaps.ts";
@@ -129,7 +130,7 @@ function notice(ctx: Ctx, n: LinkedInNotice) {
 }
 
 function customBand(resume: ResumeData, e: WorkExperienceEntry) {
-  return roleTrackFor(resume, e) === "ACCOUNT_EXECUTIVE" ? e.scopeHeader.ae.acvBand : null;
+  return roleCustomAcvBand(e.scopeHeader, roleTrackFor(resume, e));
 }
 
 /** Free text (segment / persona) that may be shown publicly for this role, or "" if it leaks $. */
@@ -151,10 +152,16 @@ function safeFreeText(ctx: Ctx, e: WorkExperienceEntry, name: "segmentOrTerritor
 
 /** Deal-size band for buyer-facing copy — always a band, never the raw ACV. */
 function dealBand(resume: ResumeData, e: WorkExperienceEntry): string {
-  if (roleTrackFor(resume, e) !== "ACCOUNT_EXECUTIVE") return "";
-  const { acv, acvBand } = e.scopeHeader.ae;
-  if (acvBand) return formatUsdBand(acvBand.minUsd, acvBand.maxUsd);
-  if (acv !== null) return acvBandLabel(acv);
+  const track = roleTrackFor(resume, e);
+  if (track === "ACCOUNT_EXECUTIVE") {
+    const { acv, acvBand } = e.scopeHeader.ae;
+    if (acvBand) return formatUsdBand(acvBand.minUsd, acvBand.maxUsd);
+    if (acv !== null) return acvBandLabel(acv);
+  }
+  const proof = proofMetricsOf(e.scopeHeader);
+  const band = roleCustomAcvBand(e.scopeHeader, track);
+  if (band) return formatUsdBand(band.minUsd, band.maxUsd);
+  if (proof.avgAcvUsd !== null) return acvBandLabel(proof.avgAcvUsd);
   return "";
 }
 
@@ -179,11 +186,15 @@ function buildOpening(ctx: Ctx, e: WorkExperienceEntry, masked: boolean, tools: 
       else if (persona) clause = `${v("I work", "I worked")} with ${persona}`;
       else if (segment) clause = `${v("I sell", "I sold")} into ${segment} accounts`;
       break;
-    case "SDR_BDR":
-      if (persona && segment) clause = `${v("I open", "I opened")} first conversations with ${persona} across ${segment}`;
-      else if (persona) clause = `${v("I open", "I opened")} first conversations with ${persona}`;
-      else if (segment) clause = `${v("I open", "I opened")} first conversations across ${segment} accounts`;
+    case "SDR_BDR": {
+      const motion = proofMetricsOf(e.scopeHeader).motion;
+      const mWord = motion ? `${GTM_MOTION_LABELS[motion].toLowerCase()} ` : "";
+      if (persona && segment) clause = `${v("I open", "I opened")} first ${mWord}conversations with ${persona} across ${segment}`;
+      else if (persona) clause = `${v("I open", "I opened")} first ${mWord}conversations with ${persona}`;
+      else if (segment) clause = `${v("I open", "I opened")} first ${mWord}conversations across ${segment} accounts`;
+      else if (motion) clause = `${v("I run", "I ran")} ${GTM_MOTION_LABELS[motion].toLowerCase()} pipeline generation`;
       break;
+    }
     case "CUSTOMER_SUCCESS": {
       const n = e.scopeHeader.cs.accountCount;
       const accounts = n !== null ? `${n} ${segment ? `${segment} ` : ""}${n === 1 ? "account" : "accounts"}` : "";
@@ -240,6 +251,11 @@ function buildOpening(ctx: Ctx, e: WorkExperienceEntry, masked: boolean, tools: 
     if (band && cycleOk) sentences.push(`Typical engagements ${v("are", "were")} in the ${band} ACV range with a ${cycle} buying cycle.`);
     else if (band) sentences.push(`Typical engagements ${v("are", "were")} in the ${band} ACV range.`);
     else if (cycleOk) sentences.push(`Typical buying cycles ${v("run", "ran")} ${cycle}.`);
+  } else if (track === "SDR_BDR" || track === "SALES_DEVELOPMENT_MANAGER") {
+    const band = dealBand(ctx.resume, e);
+    if (band) {
+      sentences.push(`Typical opportunities ${v("are", "were")} in the ${band} ACV range.`);
+    }
   }
   if (track === "CUSTOMER_SUCCESS" && tools.methods.length) {
     sentences.push(`${v("I run", "I ran")} ${joinList(tools.methods)} for that book.`);
@@ -287,6 +303,7 @@ function buildEntry(ctx: Ctx, e: WorkExperienceEntry): LinkedInExperienceEntry {
   const score = scorecardHighlight(ctx, e, masked);
   if (score) highlights.push(score);
 
+  const bulletHighlights: LinkedInHighlight[] = [];
   e.bullets.forEach((b, j) => {
     const text = b.finalBullet.trim();
     if (!text) return;
@@ -320,8 +337,18 @@ function buildEntry(ctx: Ctx, e: WorkExperienceEntry): LinkedInExperienceEntry {
     const customHere = tools.tools.filter(
       (t) => toolsIn(t).length === 0 && new RegExp(`(?<![\\p{L}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(adapted),
     );
-    highlights.push({ text: adapted, framework: b.framework, source: "bullet", bulletIndex: j, tools: uniqueCi([...toolsIn(adapted), ...customHere]) });
+    bulletHighlights.push({ text: adapted, framework: b.framework, source: "bullet", bulletIndex: j, tools: uniqueCi([...toolsIn(adapted), ...customHere]) });
   });
+
+  // Order buyer-safe bullet highlights per the Cross-Stakeholder Priority Matrix when stakeholders are active.
+  if (ctx.resume.activeStakeholders && ctx.resume.activeStakeholders.length > 0) {
+    bulletHighlights.sort(
+      (a, b) =>
+        classifyBulletPrioritySlot(a.text) - classifyBulletPrioritySlot(b.text) ||
+        (a.bulletIndex ?? 0) - (b.bulletIndex ?? 0)
+    );
+  }
+  highlights.push(...bulletHighlights);
 
   const kept = highlights.slice(0, MAX_HIGHLIGHTS);
   if (kept.length < MIN_HIGHLIGHTS) {
@@ -499,7 +526,9 @@ function buildHeadline(ctx: Ctx, primary: WorkExperienceEntry | null, target: Li
   const masked = ctx.anyMasked;
   const segment = safeFreeText(ctx, primary, "segmentOrTerritory", masked || isRoleMasked(primary, ctx.maskCurrentRoles));
   const persona = safeFreeText(ctx, primary, "targetPersona", masked || isRoleMasked(primary, ctx.maskCurrentRoles));
-  const icpFull = [segment, persona].filter(Boolean).join(" · ");
+  const primaryMotion = proofMetricsOf(primary.scopeHeader).motion;
+  const motionText = primaryMotion ? GTM_MOTION_LABELS[primaryMotion] : "";
+  const icpFull = [segment, motionText, persona].filter(Boolean).join(" · ");
   const titleWords = normWords(title);
   const cueWords = ` ${normWords(ctx.pivot?.themes.slice(0, 2).join(" ") ?? "")} `;
   const keywords = terms
@@ -580,11 +609,13 @@ function buildAbout(ctx: Ctx, primary: WorkExperienceEntry | null, terms: Term[]
   const title = primary.roleTitle.trim();
   const segment = safeFreeText(ctx, primary, "segmentOrTerritory", masked);
   const persona = safeFreeText(ctx, primary, "targetPersona", masked);
+  const primaryMotion = proofMetricsOf(primary.scopeHeader).motion;
+  const motionTag = primaryMotion ? `${GTM_MOTION_LABELS[primaryMotion]} ` : "";
   const phrase = HOOK_PHRASE[track];
   const lead = persona && segment ? phrase.both : persona ? phrase.persona : segment ? phrase.segment : "";
   const opener = lead
-    ? `${title} ${lead.replace("{p}", persona).replace("{s}", segment)}.`
-    : `${title} at ${primary.company.trim()}.`;
+    ? `${motionTag}${title} ${lead.replace("{p}", persona).replace("{s}", segment)}.`
+    : `${motionTag}${title} at ${primary.company.trim()}.`;
   // Transferable Pivot Mode: one positioning sentence toward the target track, built only from
   // verified capability labels (no new title, number or tool).
   const pivotLine =

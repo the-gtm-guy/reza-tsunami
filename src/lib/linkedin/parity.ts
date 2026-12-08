@@ -16,10 +16,11 @@
  * Pure and deterministic. Pasted text is parsed in memory only and never stored or logged.
  */
 import type { ResumeData, WorkExperienceEntry } from "../schema/resumeSchema.ts";
-import { buildScopeHeader } from "../resume/scopeHeader.ts";
+import { buildScopeHeader, roleCustomAcvBand } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { findStarNarrative } from "../resume/bulletChecks.ts";
 import { isRoleMasked } from "../resume/mask.ts";
+import { proofMetricsOf } from "../resume/stakeholders.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
 import {
   PARITY_CHECK_IDS,
@@ -222,18 +223,21 @@ export function compareDates(rs: string, re: string, ls: string, le: string): { 
 // Figures (percentages, $ amounts, ACV bands)
 // ---------------------------------------------------------------------------------------------
 
-type Kind = "nrr" | "grr" | "churn" | "win" | "quota" | "pipeline" | "acv" | "expansion" | "book" | "closed";
+type Kind = "nrr" | "grr" | "churn" | "win" | "quota" | "pipeline" | "acv" | "expansion" | "book" | "closed" | "show" | "acceptance" | "conversion";
 const KIND_PATTERNS: Array<[Kind, RegExp]> = [
   ["nrr", /\bNRR\b|net (?:revenue |dollar )?retention/gi],
   ["grr", /\bGRR\b|gross (?:revenue |dollar )?retention/gi],
   ["churn", /churn/gi],
+  ["show", /show[- ]rate|meetings[- ]held/gi],
+  ["acceptance", /\bAE acceptance\b|acceptance[- ]rate|\bSAOs?\b/gi],
+  ["conversion", /conv(?:ersion)?[- ]to[- ]meeting|reply[- ]rate|opp(?:ortunity)?[- ]to[- ]close/gi],
   ["win", /win[- ]rate/gi],
   ["quota", /quota|attainment|of plan|of target|\bSQOs?\b/gi],
   ["pipeline", /pipeline/gi],
   ["acv", /\bACV\b|deal[- ]size|contract value/gi],
   ["expansion", /expansion|upsell/gi],
   ["book", /\bbook\b|\bARR\b/gi],
-  ["closed", /closed|bookings|revenue/gi],
+  ["closed", /closed|bookings|revenue|influenced/gi],
 ];
 
 /** Nearest metric keyword in the same clause (clauses split at line breaks, bullets, pipes, ";" and ". "). */
@@ -345,8 +349,37 @@ export function knownFigures(resume: ResumeData): Known {
     if (h.cs.bookSizeArr !== null) addMoney(k, "book", h.cs.bookSizeArr);
     if (h.cs.expansionArr !== null) addMoney(k, "expansion", h.cs.expansionArr);
     for (const kpi of h.general.kpis) if (kpi.value !== null && kpi.unit.trim() === "%") addPct(k, null, kpi.value);
-    const header = buildScopeHeader(h, roleTrackFor(resume, e), { mask: false }).text;
-    texts.push(header, e.scopeHeader.segmentOrTerritory, e.scopeHeader.targetPersona, e.scopeHeader.dealSizeOrBookSummary, h.ae.rankOrClub);
+    const track = roleTrackFor(resume, e);
+    const proof = proofMetricsOf(h);
+    const roleBand = roleCustomAcvBand(h, track);
+    if (roleBand) k.bands.push({ min: roleBand.minUsd, max: roleBand.maxUsd });
+    if (proof.avgAcvUsd !== null) {
+      addMoney(k, "acv", proof.avgAcvUsd);
+      k.acvs.push(proof.avgAcvUsd);
+    }
+    if (proof.closedWonArrInfluencedUsd !== null) {
+      addMoney(k, "closed", proof.closedWonArrInfluencedUsd);
+      addMoney(k, "book", proof.closedWonArrInfluencedUsd);
+    }
+    if (proof.showRatePct !== null) addPct(k, "show", proof.showRatePct);
+    if (proof.aeAcceptanceRatePct !== null) addPct(k, "acceptance", proof.aeAcceptanceRatePct);
+    if (proof.oppToCloseRatePct !== null) addPct(k, "conversion", proof.oppToCloseRatePct);
+    if (proof.conversationToMeetingPct !== null) addPct(k, "conversion", proof.conversationToMeetingPct);
+    if (proof.coldEmailReplyRatePct !== null) addPct(k, "conversion", proof.coldEmailReplyRatePct);
+    if (proof.teamRank && /\bclub\b/i.test(proof.teamRank)) k.club = true;
+    const header = buildScopeHeader(h, track, { mask: false }).text;
+    texts.push(
+      header,
+      e.scopeHeader.segmentOrTerritory,
+      e.scopeHeader.targetPersona,
+      e.scopeHeader.dealSizeOrBookSummary,
+      h.ae.rankOrClub,
+      proof.teamRank,
+      proof.rampSpeed,
+      proof.inboundSla,
+      proof.activityToMeetingRatio,
+      proof.progressionNote
+    );
     for (const b of e.bullets) texts.push(b.finalBullet);
   }
   texts.push(resume.targetHeadline, resume.executiveSummary, ...resume.skills, ...resume.certifications);
@@ -512,7 +545,7 @@ export function auditGenerated(resume: ResumeData, draft: LinkedInDraft, maskCur
     for (const s of publicSurfaces(draft)) {
       const role = s.roleId ? resume.workExperience.find((e) => e.id === s.roleId) : undefined;
       if (role && !isRoleMasked(role, maskCurrentRoles)) continue;
-      const band = role && roleTrackFor(resume, role) === "ACCOUNT_EXECUTIVE" ? role.scopeHeader.ae.acvBand : null;
+      const band = role ? roleCustomAcvBand(role.scopeHeader, roleTrackFor(resume, role)) : null;
       for (const f of publicLeaks(s.text, resume, band)) {
         leaks.push({ severity: "fail", roleId: s.roleId, snippet: f, message: `Raw figure ${f} in masked ${s.field}${role ? ` (${roleLabel(role)})` : ""}.` });
       }
@@ -646,7 +679,7 @@ export function auditLive(
     lines.forEach((l, i) => {
       if (!masked(owner[i]) || !l.trim()) return;
       const role = owner[i];
-      const band = role && roleTrackFor(resume, role) === "ACCOUNT_EXECUTIVE" ? role.scopeHeader.ae.acvBand : null;
+      const band = role ? roleCustomAcvBand(role.scopeHeader, roleTrackFor(resume, role)) : null;
       for (const f of publicLeaks(l, resume, band)) {
         leaks.push({
           severity: "fail",

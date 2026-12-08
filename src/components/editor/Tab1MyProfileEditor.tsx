@@ -43,6 +43,17 @@ import {
   setRoleScorecard,
 } from "../../lib/resume/roleTracks";
 import { bridgeLabel } from "../../lib/resume/pivot";
+import {
+  getStakeholderFieldHighlights,
+  normalizeActiveStakeholders,
+} from "../../lib/resume/stakeholders";
+import {
+  RoleStakeholderChecklist,
+  StakeholderFieldBadge,
+  StakeholderLensBar,
+  stakeholderFieldWrapperClass,
+} from "./StakeholderLensControls";
+import { StakeholderProofFields } from "./StakeholderProofFields";
 
 // Role track labels, badges and descriptions live in lib/resume/roleTracks.ts (ROLE_TRACK_META)
 // so the editor, tailoring, LinkedIn sync and STAR prep name all 8 tracks identically.
@@ -88,14 +99,24 @@ export function Tab1MyProfileEditor({
   // Title -> scorecard chips the user declined, keyed by role id + title + suggested track.
   const [dismissedSuggestions, setDismissedSuggestions] = useState<Record<string, boolean>>({});
 
+  const activeLenses = useMemo(
+    () => normalizeActiveStakeholders(value.activeStakeholders),
+    [value.activeStakeholders]
+  );
+  const fieldHighlights = useMemo(
+    () => getStakeholderFieldHighlights(activeLenses),
+    [activeLenses]
+  );
+
   // Real-time deterministic Fast-Pass Guardrail Scan (<2ms)
   const scanResult = useMemo(
     () =>
       runCommercialGuardrailScan({
         roleTrack: value.roleTrack,
         workExperience: value.workExperience,
+        activeStakeholders: value.activeStakeholders,
       }),
-    [value.roleTrack, value.workExperience]
+    [value.roleTrack, value.workExperience, value.activeStakeholders]
   );
 
   // Same gate the export routes enforce, run live so drafts stay editable but their blockers
@@ -139,6 +160,13 @@ export function Tab1MyProfileEditor({
     if (typeof document === "undefined") return;
     const el = document.getElementById(elementId);
     if (el) {
+      let ancestor: HTMLElement | null = el.parentElement;
+      while (ancestor) {
+        if (ancestor.tagName === "DETAILS" && !(ancestor as HTMLDetailsElement).open) {
+          (ancestor as HTMLDetailsElement).open = true;
+        }
+        ancestor = ancestor.parentElement;
+      }
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.focus();
     }
@@ -259,6 +287,9 @@ export function Tab1MyProfileEditor({
       {/* Single full-width column: every card gets 100% of the workspace width (no nested side column). */}
       <div className="min-w-0 space-y-6">
         <div className="min-w-0 space-y-6">
+          {/* Stakeholder Lens (+ Add Stakeholder), Active Chips, Snapshot Toggle & Placement Matrix */}
+          <StakeholderLensBar resume={value} onChange={onChange} />
+
           {/* Contact & Target Headline Card */}
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 className="text-sm font-bold text-slate-800">
@@ -457,6 +488,14 @@ export function Tab1MyProfileEditor({
                   </div>
                 </div>
 
+                {/* Per-Role Stakeholder Quick Status & Priority Checklist (#1 -> #5) */}
+                <RoleStakeholderChecklist
+                  resume={value}
+                  entry={exp}
+                  onChange={onChange}
+                  onJumpToField={handleFocusField}
+                />
+
                 {/* Basic Role Fields (MM/YYYY Enforced) */}
                 <div className="mt-4 space-y-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -526,6 +565,12 @@ export function Tab1MyProfileEditor({
                     >
                       Keep current
                     </button>
+                  </div>
+                )}
+
+                {fieldHighlights.dates && (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <StakeholderFieldBadge highlight={fieldHighlights.dates} />
                   </div>
                 )}
 
@@ -666,8 +711,13 @@ export function Tab1MyProfileEditor({
 
                   {/* Common Scope Fields */}
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <label className="block min-w-0 text-xs font-medium text-slate-700">
-                      Segment or Territory
+                    <label
+                      className={`block min-w-0 text-xs font-medium text-slate-700 ${stakeholderFieldWrapperClass(fieldHighlights.segmentOrTerritory)}`}
+                    >
+                      <span className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                        <span>Segment or Territory</span>
+                        <StakeholderFieldBadge highlight={fieldHighlights.segmentOrTerritory} />
+                      </span>
                       <input
                         id={`scope-segment-${exp.id}`}
                         type="text"
@@ -686,9 +736,15 @@ export function Tab1MyProfileEditor({
                       />
                     </label>
 
-                    <label className="block min-w-0 text-xs font-medium text-slate-700">
-                      Target Persona
+                    <label
+                      className={`block min-w-0 text-xs font-medium text-slate-700 ${stakeholderFieldWrapperClass(fieldHighlights.targetPersona)}`}
+                    >
+                      <span className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                        <span>Target Persona</span>
+                        <StakeholderFieldBadge highlight={fieldHighlights.targetPersona} />
+                      </span>
                       <input
+                        id={`scope-persona-${exp.id}`}
                         type="text"
                         value={exp.scopeHeader.targetPersona}
                         onChange={(e) =>
@@ -784,8 +840,13 @@ export function Tab1MyProfileEditor({
                           </select>
                         </label>
 
-                        <label className="block min-w-0 text-xs font-medium text-slate-700">
-                          SQO / Meeting Attainment (%)
+                        <label
+                          className={`block min-w-0 text-xs font-medium text-slate-700 ${stakeholderFieldWrapperClass(fieldHighlights.quotaAttainment)}`}
+                        >
+                          <span className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                            <span>SQO / Meeting Attainment (%)</span>
+                            <StakeholderFieldBadge highlight={fieldHighlights.quotaAttainment} />
+                          </span>
                           <input
                             id={`sdr-attainment-input-${exp.id}`}
                             type="number"
@@ -812,9 +873,15 @@ export function Tab1MyProfileEditor({
                           />
                         </label>
 
-                        <label className="block min-w-0 text-xs font-medium text-slate-700">
-                          Pipeline Sourced ($ USD)
+                        <label
+                          className={`block min-w-0 text-xs font-medium text-slate-700 ${stakeholderFieldWrapperClass(fieldHighlights.pipelineSourced)}`}
+                        >
+                          <span className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                            <span>Pipeline Sourced ($ USD)</span>
+                            <StakeholderFieldBadge highlight={fieldHighlights.pipelineSourced} />
+                          </span>
                           <input
+                            id={`sdr-pipeline-input-${exp.id}`}
                             type="number"
                             min={0}
                             step="any"
@@ -924,9 +991,14 @@ export function Tab1MyProfileEditor({
                         }
                       />
 
-                      <div>
-                        <span className="block text-xs font-medium text-slate-700">
-                          Outbound Motion Tags
+                      <div
+                        id={`sdr-motion-tags-${exp.id}`}
+                        tabIndex={-1}
+                        className={stakeholderFieldWrapperClass(fieldHighlights.outboundMotionTags)}
+                      >
+                        <span className="flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs font-medium text-slate-700">
+                          <span>Outbound Motion Tags</span>
+                          <StakeholderFieldBadge highlight={fieldHighlights.outboundMotionTags} />
                         </span>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {SDR_MOTION_TAGS.map((tag) => {
@@ -1088,12 +1160,14 @@ export function Tab1MyProfileEditor({
                   {/* Track-Specific Fields: ACCOUNT_EXECUTIVE */}
                   {effectiveTrack === "ACCOUNT_EXECUTIVE" && (
                     <div className="mt-4 space-y-4 border-t border-slate-200 pt-3">
-                      <div>
+                      <div className={stakeholderFieldWrapperClass(fieldHighlights.quotaAttainment)}>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <span className="min-w-0 text-xs font-semibold text-slate-800">
-                            Multi-Year Quota Attainment Ledger
+                          <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-800">
+                            <span>Multi-Year Quota Attainment Ledger</span>
+                            <StakeholderFieldBadge highlight={fieldHighlights.quotaAttainment} />
                           </span>
                           <button
+                            id={`ae-add-year-${exp.id}`}
                             type="button"
                             onClick={() => handleAddAeFiscalYear(exp.id)}
                             className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
@@ -1393,9 +1467,15 @@ export function Tab1MyProfileEditor({
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                        <label className="block min-w-0 text-xs font-medium text-slate-700">
-                          Avg ACV ($ USD)
+                        <label
+                          className={`block min-w-0 text-xs font-medium text-slate-700 ${stakeholderFieldWrapperClass(fieldHighlights.avgAcvUsd)}`}
+                        >
+                          <span className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                            <span>Avg ACV ($ USD)</span>
+                            <StakeholderFieldBadge highlight={fieldHighlights.avgAcvUsd} />
+                          </span>
                           <input
+                            id={`ae-acv-${exp.id}`}
                             type="number"
                             min={0}
                             step="any"
@@ -1464,9 +1544,15 @@ export function Tab1MyProfileEditor({
                           />
                         </label>
 
-                        <label className="block min-w-0 text-xs font-medium text-slate-700">
-                          Stack Rank / Club
+                        <label
+                          className={`block min-w-0 text-xs font-medium text-slate-700 ${stakeholderFieldWrapperClass(fieldHighlights.teamRank)}`}
+                        >
+                          <span className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                            <span>Stack Rank / Club</span>
+                            <StakeholderFieldBadge highlight={fieldHighlights.teamRank} />
+                          </span>
                           <input
+                            id={`ae-rank-${exp.id}`}
                             type="text"
                             value={exp.scopeHeader.ae.rankOrClub}
                             onChange={(e) =>
@@ -1488,9 +1574,14 @@ export function Tab1MyProfileEditor({
                       </div>
 
                       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        <div>
-                          <span className="block text-xs font-medium text-slate-700">
-                            Sales Methodologies
+                        <div
+                          id={`ae-methodologies-${exp.id}`}
+                          tabIndex={-1}
+                          className={stakeholderFieldWrapperClass(fieldHighlights.methodologies)}
+                        >
+                          <span className="flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs font-medium text-slate-700">
+                            <span>Sales Methodologies</span>
+                            <StakeholderFieldBadge highlight={fieldHighlights.methodologies} />
                           </span>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {AE_METHODOLOGIES.map((m) => {
@@ -1760,12 +1851,34 @@ export function Tab1MyProfileEditor({
                     </div>
                   )}
 
+                  {/* Expanded Commercial Proof & Conversion Metrics (Stakeholder Lens #1-#5 fields) */}
+                  <StakeholderProofFields
+                    roleId={exp.id}
+                    track={effectiveTrack}
+                    scope={exp.scopeHeader}
+                    highlights={fieldHighlights}
+                    hasActiveStakeholders={activeLenses.length > 0}
+                    onPatch={(patch) =>
+                      updateExperience(exp.id, (curr) => ({
+                        ...curr,
+                        scopeHeader: patch(curr.scopeHeader),
+                      }))
+                    }
+                  />
+
                   {/* Tools used in this role: any track, recommended quick-picks, searchable catalog, custom tools */}
+                  <div className={stakeholderFieldWrapperClass(fieldHighlights.roleTools)}>
+                    {fieldHighlights.roleTools && (
+                      <div className="mb-1 flex min-w-0 flex-wrap items-center gap-1.5">
+                        <StakeholderFieldBadge highlight={fieldHighlights.roleTools} />
+                      </div>
+                    )}
                   <RoleToolPicker
                     entry={exp}
                     track={effectiveTrack}
                     onChange={(updater) => updateExperience(exp.id, updater)}
                   />
+                  </div>
 
                   {/* Live ATS Plain-Text Preview of the Rendered Scope Header */}
                   <div className="mt-3 rounded border border-slate-200 bg-white px-3 py-2">
@@ -1823,12 +1936,17 @@ export function Tab1MyProfileEditor({
                 )}
 
                 {/* 3. Resume Bullets (Strictly XYZ | CAR — STAR Banned) */}
-                <div className="mt-5 space-y-3">
+                <div
+                  className={`mt-5 space-y-3 ${stakeholderFieldWrapperClass(fieldHighlights.bullets)}`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1 basis-64">
-                      <h4 className="text-sm font-bold text-slate-800">
-                        Resume Bullets (3–5 front-loaded outcomes · max {MAX_BULLET_WORDS} words)
-                      </h4>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-bold text-slate-800">
+                          Resume Bullets (3–5 front-loaded outcomes · max {MAX_BULLET_WORDS} words)
+                        </h4>
+                        <StakeholderFieldBadge highlight={fieldHighlights.bullets} />
+                      </div>
                       <p className="text-[11px] text-slate-500">
                         Strictly locked to{" "}
                         <strong className="text-slate-700">XYZ</strong> (metric
@@ -2147,11 +2265,16 @@ export function Tab1MyProfileEditor({
             id="skills-section"
             aria-labelledby="skills-heading"
             data-testid="skills-section"
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+            className={`rounded-xl border bg-white p-5 shadow-sm ${
+              fieldHighlights.skills ? "border-indigo-300 ring-1 ring-indigo-200" : "border-slate-200"
+            }`}
           >
-            <h3 id="skills-heading" className="text-base font-bold text-slate-900">
-              Skills
-            </h3>
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <h3 id="skills-heading" className="text-base font-bold text-slate-900">
+                Skills
+              </h3>
+              <StakeholderFieldBadge highlight={fieldHighlights.skills} />
+            </div>
             <p className="mt-0.5 text-xs text-slate-500">
               Printed as one plain comma-separated line. Tools belong here and next to action verbs in your bullets,
               never in the Scope &amp; Attainment Header.

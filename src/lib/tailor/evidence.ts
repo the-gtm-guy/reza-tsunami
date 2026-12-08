@@ -18,6 +18,7 @@ import { preflightForTailoring } from "../export/preflight.ts";
 import { isRoleMasked } from "../resume/mask.ts";
 import { cadenceWord, findDuplicateQuotaPeriods, isCompleteQuotaPeriod, quotaPeriodKey, quotaPeriodText } from "../resume/quotaPeriods.ts";
 import { aePeriodKey, aePeriodText, hasAePeriodYear } from "../resume/aePeriods.ts";
+import { proofMetricsOf } from "../resume/stakeholders.ts";
 import { findMaskLeakFigures } from "../resume/moneyFigures.ts";
 import { findStarNarrative, findUnresolvedPlaceholders } from "../resume/bulletChecks.ts";
 
@@ -223,6 +224,117 @@ function inventory(scope: ScopeHeader, track: RoleTrack): Atom[] {
       add("domain", q, [r.label], r.period, [], /\p{Sc}|\b(?:USD|EUR|GBP|CAD|dollars?|revenue|quota|ARR|ACV|budget|pipeline)\b/iu.test(r.label + " " + r.unit));
     });
   }
+
+  // Role-scoped Stakeholder Proof Metrics: verified ONLY on the role where they were entered.
+  if (track !== "GENERAL") {
+    const p = proofMetricsOf(scope);
+    add(
+      "closed-arr-influenced",
+      usd(p.closedWonArrInfluencedUsd),
+      ["closed-won ARR influenced", "ARR influenced", "closed-won revenue influenced"],
+      "",
+      [
+        "Influenced Q in closed-won ARR",
+        "Influenced Q (?:in )?closed-won revenue",
+        "Drove Q in closed-won ARR influenced",
+      ],
+      true
+    );
+    if (track !== "ACCOUNT_EXECUTIVE" || scope.ae.acv === null) {
+      add("avg-acv", usd(p.avgAcvUsd), ["ACV", "average ACV", "average deal size"], "", [], true);
+    }
+    if (p.qualifiedMeetingsPerMonth !== null) {
+      const mLabel =
+        p.qualifiedMeetingsPerMonth === 1
+          ? ["qualified meeting per month", "qualified meeting/month", "meeting per month"]
+          : ["qualified meetings per month", "qualified meetings/month", "meetings per month"];
+      add("meetings-per-month", numbers(p.qualifiedMeetingsPerMonth), mLabel, "", [
+        "Booked Q L",
+        "Scheduled Q L",
+        "Averaged Q L",
+        "Held Q L",
+      ]);
+    }
+    add("show-rate", pct(p.showRatePct), ["show rate", "meeting show rate", "meetings-held rate"], "", ["L to Q"]);
+    add(
+      "ae-acceptance",
+      pct(p.aeAcceptanceRatePct),
+      ["AE acceptance rate", "AE acceptance", "SAO acceptance rate"],
+      "",
+      ["L to Q"]
+    );
+    add(
+      "opp-to-close",
+      pct(p.oppToCloseRatePct),
+      ["opportunity-to-close rate", "opp-to-close rate", "opportunity-to-close conversion"],
+      "",
+      ["L to Q"]
+    );
+    add(
+      "conv-to-meeting",
+      pct(p.conversationToMeetingPct),
+      ["conversation-to-meeting rate", "conversation-to-meeting conversion", "connect-to-meeting rate"],
+      "",
+      ["L to Q"]
+    );
+    add(
+      "reply-rate",
+      pct(p.coldEmailReplyRatePct),
+      ["cold email reply rate", "outbound email reply rate", "email reply rate"],
+      "",
+      ["L to Q"]
+    );
+    if (p.teamRank && !bad(p.teamRank)) {
+      add(
+        "team-rank",
+        [p.teamRank],
+        ["team rank", "team ranking", "floor rank"],
+        "",
+        ["Ranked Q", "Finished Q", "Placed Q"],
+        findMaskLeakFigures(p.teamRank).length > 0
+      );
+    }
+    if (p.activityToMeetingRatio && !bad(p.activityToMeetingRatio)) {
+      add(
+        "activity-ratio",
+        [p.activityToMeetingRatio],
+        ["activity-to-meeting ratio", "conversion ratio"],
+        "",
+        ["Averaged Q", "Maintained Q", "Held Q"],
+        findMaskLeakFigures(p.activityToMeetingRatio).length > 0
+      );
+    }
+    if (p.rampSpeed && !bad(p.rampSpeed)) {
+      add(
+        "ramp-speed",
+        [p.rampSpeed],
+        ["ramp speed", "ramp"],
+        "",
+        ["Completed ramp: Q", "Q"],
+        findMaskLeakFigures(p.rampSpeed).length > 0
+      );
+    }
+    if (p.inboundSla && !bad(p.inboundSla)) {
+      add(
+        "inbound-sla",
+        [p.inboundSla],
+        ["inbound SLA", "speed-to-lead SLA"],
+        "",
+        ["Maintained Q", "Held Q", "Sustained Q"],
+        findMaskLeakFigures(p.inboundSla).length > 0
+      );
+    }
+    if (p.progressionNote && !bad(p.progressionNote)) {
+      add(
+        "progression",
+        [p.progressionNote],
+        ["career progression", "progression"],
+        "",
+        ["Q", "Earned promotion: Q"],
+        findMaskLeakFigures(p.progressionNote).length > 0
+      );
+    }
+  }
   return atoms;
 }
 
@@ -341,8 +453,8 @@ const pastToIng: Record<string,string> = {
   rewrote:"rewriting", aligned:"aligning", qualified:"qualifying", established:"establishing", developed:"developing",
 };
 // Don't "fix" the capitalization of a literal label (eGFR, mRNA, pH) or brand.
-const cap = (s: string) => s.replace(/^(?:achieved|attained|delivered|maintained|reached|recorded|sustained|held|posted|raised|increased|lifted|grew|improved|reduced|cut|lowered|shortened|brought|closed|sourced|managed|generated)\b/, w => w[0].toUpperCase() + w.slice(1));
-const uncapVerb = (s: string) => s.replace(/^\w+/, w => /^(?:Achieved|Attained|Delivered|Maintained|Reached|Recorded|Sustained|Held|Posted|Raised|Increased|Lifted|Grew|Improved|Reduced|Cut|Lowered|Shortened|Brought|Closed|Sourced|Managed|Generated)$/.test(w) ? lc(w) : w);
+const cap = (s: string) => s.replace(/^(?:achieved|attained|delivered|maintained|reached|recorded|sustained|held|posted|raised|increased|lifted|grew|improved|reduced|cut|lowered|shortened|brought|closed|sourced|managed|generated|influenced|booked|scheduled|averaged|ranked|finished|placed|promoted|hit|completed|earned)\b/, w => w[0].toUpperCase() + w.slice(1));
+const uncapVerb = (s: string) => s.replace(/^\w+/, w => /^(?:Achieved|Attained|Delivered|Maintained|Reached|Recorded|Sustained|Held|Posted|Raised|Increased|Lifted|Grew|Improved|Reduced|Cut|Lowered|Shortened|Brought|Closed|Sourced|Managed|Generated|Influenced|Booked|Scheduled|Averaged|Ranked|Finished|Placed|Promoted|Hit|Completed|Earned)$/.test(w) ? lc(w) : w);
 
 export function choicesForWin(resume: ResumeData, roleId: string, bulletId: string, maskCurrent: boolean): EvidenceChoice[] {
   if (!roleId || !bulletId || !preflightForTailoring(resume).ok) return [];

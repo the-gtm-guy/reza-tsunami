@@ -105,6 +105,12 @@ export async function renderResumePdf(resume: ResumeData): Promise<PdfRenderResu
           size: body, x: margin, align: "left", before: 0, after: 2, keepNext: false,
         });
         break;
+      case "snapshot":
+        laid.push({
+          lines: wrap([R(`${b.label}:`, "bold"), R(` ${b.value}`)], body, contentW),
+          size: body, x: margin, align: "left", before: 0, after: 2, keepNext: false,
+        });
+        break;
       case "role":
       case "entry": {
         const rightW = b.right ? width(clean(b.right), "regular", body) : 0;

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { buildScopeHeader } from "../resume/scopeHeader.ts";
+import { GTM_MOTIONS, STAKEHOLDER_LENSES } from "../resume/stakeholders.ts";
 import { sanitizeToolList } from "../resume/toolCatalog.ts";
+
+export { GTM_MOTIONS, STAKEHOLDER_LENSES };
 
 /**
  * 2026–2027 Scorecard-First Canonical Resume Schema
@@ -208,6 +211,88 @@ export const SDR_QUOTA_CADENCES = ["MONTHLY", "QUARTERLY", "ANNUAL"] as const;
 export const SdrQuotaCadenceSchema = z.enum(SDR_QUOTA_CADENCES);
 export type SdrQuotaCadence = z.infer<typeof SdrQuotaCadenceSchema>;
 
+export const StakeholderLensSchema = z.enum(STAKEHOLDER_LENSES);
+export type StakeholderLens = z.infer<typeof StakeholderLensSchema>;
+
+export const GtmMotionSchema = z.enum(GTM_MOTIONS);
+export type GtmMotion = z.infer<typeof GtmMotionSchema>;
+
+export const AcvBandSchema = z
+  .object({
+    minUsd: z.number().min(0),
+    maxUsd: z.number().min(0),
+  })
+  .refine((b) => b.maxUsd > b.minUsd, "Band max must be greater than min");
+export type AcvBand = z.infer<typeof AcvBandSchema>;
+
+const additiveProofFields = {
+  motion: GtmMotionSchema.nullable().optional(),
+  teamRank: z.string().trim().max(48, "Team rank must be 48 characters or fewer").optional(),
+  avgAcvUsd: z.number().min(0, "Average ACV cannot be negative").nullable().optional(),
+  acvBand: AcvBandSchema.nullable().optional(),
+  qualifiedMeetingsPerMonth: z
+    .number()
+    .min(0, "Qualified meetings/month cannot be negative")
+    .max(1000, "Verify qualified meetings/month")
+    .nullable()
+    .optional(),
+  closedWonArrInfluencedUsd: z
+    .number()
+    .min(0, "Closed-won ARR influenced cannot be negative")
+    .nullable()
+    .optional(),
+  showRatePct: z
+    .number()
+    .min(0, "Show rate % cannot be negative")
+    .max(100, "Show rate % cannot exceed 100%")
+    .nullable()
+    .optional(),
+  aeAcceptanceRatePct: z
+    .number()
+    .min(0, "AE acceptance rate % cannot be negative")
+    .max(100, "AE acceptance rate % cannot exceed 100%")
+    .nullable()
+    .optional(),
+  oppToCloseRatePct: z
+    .number()
+    .min(0, "Opportunity-to-close % cannot be negative")
+    .max(100, "Opportunity-to-close % cannot exceed 100%")
+    .nullable()
+    .optional(),
+  conversationToMeetingPct: z
+    .number()
+    .min(0, "Conversation-to-meeting % cannot be negative")
+    .max(100, "Conversation-to-meeting % cannot exceed 100%")
+    .nullable()
+    .optional(),
+  coldEmailReplyRatePct: z
+    .number()
+    .min(0, "Cold email reply rate % cannot be negative")
+    .max(100, "Cold email reply rate % cannot exceed 100%")
+    .nullable()
+    .optional(),
+  activityToMeetingRatio: z
+    .string()
+    .trim()
+    .max(32, "Activity-to-meeting ratio must be 32 characters or fewer")
+    .optional(),
+  rampSpeed: z
+    .string()
+    .trim()
+    .max(80, "Ramp speed must be 80 characters or fewer")
+    .optional(),
+  inboundSla: z
+    .string()
+    .trim()
+    .max(48, "Inbound SLA must be 48 characters or fewer")
+    .optional(),
+  progressionNote: z
+    .string()
+    .trim()
+    .max(80, "Progression note must be 80 characters or fewer")
+    .optional(),
+} as const;
+
 /** Reporting period labels offered by the Tab 1 `<select>`; a custom label (<= 12 chars) is also accepted. */
 export const QUOTA_PERIOD_PRESETS = [
   "Q1", "Q2", "Q3", "Q4", "H1", "H2", "FY",
@@ -285,6 +370,8 @@ export const SdrScopeFieldsSchema = z.object({
    * `quotaPeriodsOf()` (lib/resume/quotaPeriods.ts), which falls back to the legacy fields.
    */
   quotaPeriods: z.array(QuotaPeriodSchema).max(48, "Keep quota history to 48 periods or fewer").optional(),
+  // Optional GTM proof fields (also accepted at top-level ScopeHeader; no default so legacy drafts parse identically)
+  ...additiveProofFields,
 });
 export type SdrScopeFields = z.infer<typeof SdrScopeFieldsSchema>;
 
@@ -524,6 +611,10 @@ export const ScopeHeaderSchema = z.object({
    * above stay readable; `scorecardTagsFor` returns the union.
    */
   roleTools: z.preprocess(sanitizeToolList, z.array(z.string().trim().min(1).max(40)).max(40)).optional(),
+
+  // 2026.2 additive role-level GTM proof fields. Strictly .optional() with NO default so every
+  // legacy draft and test fixture parses to the exact same object.
+  ...additiveProofFields,
 });
 export type ScopeHeader = z.infer<typeof ScopeHeaderSchema>;
 
@@ -721,6 +812,16 @@ export const ResumeDataSchema = z.object({
   skills: z.array(z.string().trim().min(1)).default([]),
   certifications: z.array(z.string().trim().min(1)).default([]),
   templateSettings: TemplateSettingsSchema.default({}),
+  /**
+   * Active hiring stakeholder lens(es) for UI highlighting, checklist coverage, and tailoring order.
+   * Strictly optional (no default) and never rendered as text in exported resumes.
+   */
+  activeStakeholders: z.array(StakeholderLensSchema).max(4).optional(),
+  /**
+   * Optional 2-line single-column Performance Snapshot rendered directly under Summary when true.
+   * Absent / false = omitted so legacy exports stay byte-identical.
+   */
+  includePerformanceSnapshot: z.boolean().optional(),
 });
 export type ResumeData = z.infer<typeof ResumeDataSchema>;
 
@@ -750,8 +851,10 @@ export function formatScopeHeaderLines(
  * leak into ATS .docx/.pdf exports or LinkedIn Sync payloads.
  */
 export function toAtsExportPayload(resume: ResumeData) {
+  const { activeStakeholders: _stakeholders, ...publicResume } = resume;
+  void _stakeholders;
   return {
-    ...resume,
+    ...publicResume,
     workExperience: resume.workExperience.map(
       ({ interviewStarNotes: _omitted, ...rest }) => ({
         ...rest,

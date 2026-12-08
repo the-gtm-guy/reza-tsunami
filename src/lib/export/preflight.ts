@@ -21,7 +21,8 @@
  * cannot treat fixtures or defaults as facts. Scaffold/STAR/mask checks are output gates.
  */
 import type { ResumeData, WorkExperienceEntry } from "../schema/resumeSchema";
-import { buildScopeHeader, findRawDollarFigures, stripDealSizeBands } from "../resume/scopeHeader.ts";
+import { buildScopeHeader, findRawDollarFigures, roleCustomAcvBand, stripDealSizeBands } from "../resume/scopeHeader.ts";
+import { buildPerformanceSnapshot } from "../resume/performanceSnapshot.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { findStarNarrative, findUnresolvedPlaceholders } from "../resume/bulletChecks.ts";
 import { MAX_BULLET_WORDS, countBulletWords } from "../resume/bulletLength.ts";
@@ -113,8 +114,7 @@ export function preflightResume(resume: ResumeData, options: PreflightOptions = 
     const base = `workExperience[${i}]`;
     const masked = isRoleMasked(e, options.maskCurrentRoles);
     // Deal-size bands are the masked FORM of a figure ("$75K–$150K ACV"), not a leak.
-    // A custom band exists only on the AE scorecard; other tracks get the standard bands.
-    const band = roleTrackFor(resume, e) === "ACCOUNT_EXECUTIVE" ? e.scopeHeader.ae.acvBand : null;
+    const band = roleCustomAcvBand(e.scopeHeader, roleTrackFor(resume, e));
     const raw = (t: string) => findRawDollarFigures(t, band);
     const header = buildScopeHeader(e.scopeHeader, roleTrackFor(resume, e), { mask: masked });
 
@@ -259,9 +259,17 @@ export function preflightResume(resume: ResumeData, options: PreflightOptions = 
   // "strict" = fail-closed money check; "basic" = only unambiguous money (names/addresses can
   // legitimately contain digits such as a ZIP code); false = placeholders only (phone, URLs, email).
   type MoneyMode = "strict" | "basic" | false;
+  const snapshotLines = buildPerformanceSnapshot(resume, {
+    maskCurrentRoles: options.maskCurrentRoles,
+  });
   const docFields: Array<[string, string, MoneyMode]> = [
     ["targetHeadline", resume.targetHeadline, "strict"],
     ["executiveSummary", resume.executiveSummary, "strict"],
+    ...snapshotLines.map((l, idx): [string, string, MoneyMode] => [
+      `performanceSnapshot[${idx}]`,
+      l.text,
+      "strict",
+    ]),
     ["contact.fullName", resume.contact.fullName, "basic"],
     ["contact.email", resume.contact.email, false],
     ["contact.phone", resume.contact.phone, false],

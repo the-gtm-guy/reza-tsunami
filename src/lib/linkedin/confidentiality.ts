@@ -13,7 +13,7 @@
  * bands ($25K/$75K/$150K/$300K/$500K/$1M edges, or the role's own custom band) — pass.
  */
 import type { ResumeData } from "../schema/resumeSchema.ts";
-import { findRawDollarFigures } from "../resume/scopeHeader.ts";
+import { findRawDollarFigures, roleCustomAcvBand } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { isRoleMasked } from "../resume/mask.ts";
 import { roleTrackFor } from "../export/resumeBlocks.ts";
@@ -97,7 +97,7 @@ export function scanPublicCopy(
   draft.experience = draft.experience.map((x) => {
     const role = resume.workExperience.find((e) => e.id === x.roleId);
     if (!role || !isRoleMasked(role, maskCurrentRoles)) return x;
-    const band = roleTrackFor(resume, role) === "ACCOUNT_EXECUTIVE" ? role.scopeHeader.ae.acvBand : null;
+    const band = roleCustomAcvBand(role.scopeHeader, roleTrackFor(resume, role));
     const label = `${role.roleTitle} @ ${role.company}`;
     const sentences = x.opening.split(/(?<=\.)\s+/);
     const opening = sentences

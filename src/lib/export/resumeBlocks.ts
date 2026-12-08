@@ -18,9 +18,11 @@ import type {
 import {
   buildScopeHeader,
   findRawDollarFigures,
+  roleCustomAcvBand,
   type ScopeHeaderSegment,
   type ScopeHeaderWarning,
 } from "../resume/scopeHeader.ts";
+import { buildPerformanceSnapshot } from "../resume/performanceSnapshot.ts";
 
 export type SectionKey =
   | "summary"
@@ -79,6 +81,8 @@ export type Block =
   | { kind: "contact"; text: string }
   | { kind: "heading"; text: string }
   | { kind: "paragraph"; text: string }
+  /** Optional 2-line single-column Performance Snapshot directly under Summary. */
+  | { kind: "snapshot"; label: string; value: string; text: string }
   /** Left: "Job Title | Company | Location"; right-aligned: "MM/YYYY – MM/YYYY". */
   | { kind: "role"; left: string; right: string }
   /** Scope & Attainment Header: ordinary body paragraph, bold labels, never boxed. */
@@ -125,6 +129,8 @@ function normalizeBlock(b: Block): Block {
       return { ...b, left: oneLine(b.left), right: oneLine(b.right) };
     case "scope":
       return { ...b, text: oneLine(b.text), segments: b.segments.map((g) => ({ ...g, value: oneLine(g.value) })) };
+    case "snapshot":
+      return { ...b, label: oneLine(b.label), value: oneLine(b.value), text: oneLine(b.text) };
     default:
       return { ...b, text: oneLine(b.text) };
   }
@@ -149,12 +155,19 @@ export function buildResumeBlocks(resume: ResumeData): BuiltBlocks {
 
   for (const section of layout.sectionOrder) {
     switch (section) {
-      case "summary":
-        if (resume.executiveSummary) {
+      case "summary": {
+        const snapshotLines = buildPerformanceSnapshot(resume);
+        if (resume.executiveSummary || snapshotLines.length > 0) {
           push({ kind: "heading", text: SECTION_TITLES.summary });
-          push({ kind: "paragraph", text: resume.executiveSummary });
+          if (resume.executiveSummary) {
+            push({ kind: "paragraph", text: resume.executiveSummary });
+          }
+          for (const line of snapshotLines) {
+            push({ kind: "snapshot", label: line.label, value: line.value, text: line.text });
+          }
         }
         break;
+      }
       case "skills":
         if (resume.skills.length) {
           push({ kind: "heading", text: SECTION_TITLES.skills });
@@ -187,7 +200,7 @@ export function buildResumeBlocks(resume: ResumeData): BuiltBlocks {
                   b.finalBullet &&
                   findRawDollarFigures(
                     b.finalBullet,
-                    roleTrackFor(resume, entry) === "ACCOUNT_EXECUTIVE" ? entry.scopeHeader.ae.acvBand : null
+                    roleCustomAcvBand(entry.scopeHeader, roleTrackFor(resume, entry))
                   ).length > 0
                 ) {
                   warnings.push({
