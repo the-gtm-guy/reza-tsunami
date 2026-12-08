@@ -1,0 +1,46 @@
+# ATS Resume Builder — macOS desktop packaging (personal, unsigned/ad-hoc build).
+#   cd desktop && npm ci && npm run prepare:server && npm run dist           # Apple Silicon (arm64)
+#   npm run dist:x64      /     npm run dist:universal
+appId: com.thegtmguy.ats-resume-builder
+productName: ATS Resume Builder
+copyright: Copyright © 2026 the-gtm-guy
+
+directories:
+  output: dist
+  buildResources: assets
+
+# The Electron shell itself. Whitelisted so app-server/, dist/, scripts/ never end up inside app.asar.
+files:
+  - main.cjs
+  - lib/**/*
+  - package.json
+
+# The Next.js standalone server is shipped OUTSIDE app.asar: Node (ELECTRON_RUN_AS_NODE) must be able
+# to execute server.js and read node_modules / .next straight from disk.
+# NOTE: electron-builder silently drops every `node_modules` directory from extraResources (no filter
+# re-includes it), so scripts/after-pack.cjs copies the complete stage into Resources/app-server
+# afterwards and verifies the file count. Without that the app would start with no dependencies.
+extraResources:
+  - from: app-server
+    to: app-server
+
+asar: true
+afterPack: scripts/after-pack.cjs
+
+mac:
+  category: public.app-category.business
+  icon: assets/icon.png
+  # No Apple Developer ID: unsigned/ad-hoc personal build (scripts/adhoc-sign.cjs seals it ad-hoc).
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: ATS-Resume-Builder-${version}-${arch}.${ext}
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+
+dmg:
+  title: ATS Resume Builder ${version}
+  sign: false

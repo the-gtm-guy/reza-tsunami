@@ -8,3 +8,9 @@ next-env.d.ts
 .env.*
 !.env.example
 .vercel
+
+# macOS desktop app (desktop/): staged server, installers, local deps, generated icons
+desktop/app-server/
+desktop/dist/
+desktop/node_modules/
+desktop/assets/icon.png
