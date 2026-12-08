@@ -49,13 +49,19 @@ export function PaperPreview({ children }: { children: ReactNode }) {
           </button>
         </div>
       </div>
-      <div ref={hostRef} className="min-w-0 overflow-x-auto">
-        <div
-          data-paper-scale={scale.toFixed(3)}
-          className="w-max shadow-lg ring-1 ring-slate-300"
-          style={{ zoom: scale }}
-        >
-          {children}
+      {/* Preview stage: follows the workspace theme (dark behind the sheet in dark mode). */}
+      <div data-testid="paper-stage" className="min-w-0 rounded-lg bg-slate-100 p-2">
+        <div ref={hostRef} className="min-w-0 overflow-x-auto">
+          {/* The sheet itself is print-accurate in BOTH themes: white paper, dark ink (light-scope
+              restores the light palette inside it), matching the white .docx / .pdf exports. */}
+          <div
+            data-testid="paper-sheet"
+            data-paper-scale={scale.toFixed(3)}
+            className="light-scope w-max bg-white text-black shadow-lg ring-1 ring-slate-300"
+            style={{ zoom: scale }}
+          >
+            {children}
+          </div>
         </div>
       </div>
     </div>

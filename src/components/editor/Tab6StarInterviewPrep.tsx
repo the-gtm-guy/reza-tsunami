@@ -191,7 +191,7 @@ export function Tab6StarInterviewPrep({ resume, targetProfile }: Props) {
 
         <p className="text-[11px] text-slate-600">
           Turns your top 6–8 verified resume lines into spoken 60–90 second STAR answers (Situation ≈15–20%, Task ≈10%, Action ≈50%,
-          Result ≈20–25%). Missing details become highlighted <mark className="rounded bg-amber-200 px-0.5">[Add your real context: …]</mark>{" "}
+          Result ≈20–25%). Missing details become highlighted <mark className="rounded bg-amber-200 px-0.5 text-amber-950">[Add your real context: …]</mark>{" "}
           blanks — no stories, customers or numbers are invented.
         </p>
 

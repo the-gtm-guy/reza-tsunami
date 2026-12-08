@@ -24,6 +24,7 @@ import { PivotRecommendation } from "../../components/editor/PivotRecommendation
 import type { TargetCompanyProfile } from "../../lib/target/schema";
 import { Tab1MyProfileEditor } from "../../components/editor/Tab1MyProfileEditor";
 import { PaperPreview } from "../../components/editor/PaperPreview";
+import { ThemeToggle } from "../../components/editor/ThemeToggle";
 import {
   SHOW_TAB_EVENT,
   WORKSPACE_TABS,
@@ -51,7 +52,10 @@ function focusTargetId(i: PreflightIssue): string | null {
 function StartScreen({ onBlank, onDemo }: { onBlank: () => void; onDemo: () => void }) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-2xl font-bold">ATS-Proof Resume &amp; GTM Career Builder</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="min-w-0 flex-1 basis-64 text-2xl font-bold">ATS-Proof Resume &amp; GTM Career Builder</h1>
+        <ThemeToggle />
+      </div>
       <p className="mt-2 text-sm text-slate-600">
         Your resume is processed in memory only. Nothing you type is stored on the server.
       </p>
@@ -180,11 +184,16 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
 
   return (
     <main className="mx-auto w-full max-w-[1800px] px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-4">
-        <h1 className="text-xl font-bold">Scope &amp; Attainment Header — live preview</h1>
-        <p className="text-sm text-slate-600">
-          The same formatter drives this preview, the four templates, and both exporters.
-        </p>
+      <header className="mb-4" data-testid="workspace-header">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-72">
+            <h1 className="text-xl font-bold">Scope &amp; Attainment Header — live preview</h1>
+            <p className="text-sm text-slate-600">
+              The same formatter drives this preview, the four templates, and both exporters.
+            </p>
+          </div>
+          <ThemeToggle />
+        </div>
         {demo && (
           <div
             role="alert"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AE_METHODOLOGIES,
   AE_PERIOD_LABELS,
@@ -32,6 +32,15 @@ import { RoleToolPicker } from "./RoleToolPicker";
 import { SdrQuotaPeriods } from "./SdrQuotaPeriods";
 import { aePeriodKey, aePeriodText, findDuplicateAePeriods, hasAePeriodYear } from "../../lib/resume/aePeriods";
 import { addRoleToResume } from "../../lib/resume/newRole";
+import {
+  LAST_ROLE_TITLE,
+  canRemoveRole,
+  isRoleUntouched,
+  removeRole,
+  restoreRole,
+  splitRoleKeys,
+  type RemovedRole,
+} from "../../lib/resume/roleRemoval";
 import { TargetToolSelector } from "./TargetToolSelector";
 import type { TargetCompanyProfile } from "../../lib/target/schema";
 import { addSkillEntry, removeSkillEntry } from "../../lib/resume/toolSync";
@@ -98,6 +107,21 @@ export function Tab1MyProfileEditor({
   >({});
   // Title -> scorecard chips the user declined, keyed by role id + title + suggested track.
   const [dismissedSuggestions, setDismissedSuggestions] = useState<Record<string, boolean>>({});
+  // Role removal: which populated role is awaiting "Confirm remove", and the last removal (kept
+  // with the exact resume object it produced, so any later edit anywhere hides the Undo bar).
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [lastRemoval, setLastRemoval] = useState<{
+    removed: RemovedRole;
+    after: ResumeData;
+    ui: {
+      star: Record<string, boolean>;
+      metrics: Record<string, string>;
+      dates: Record<string, ImportedDateWarning>;
+      dismissed: Record<string, boolean>;
+    };
+  } | null>(null);
+  const removeButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const undoButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const activeLenses = useMemo(
     () => normalizeActiveStakeholders(value.activeStakeholders),
@@ -197,6 +221,92 @@ export function Tab1MyProfileEditor({
     // role defaults to current; every later role is a PAST role with an unlocked, empty end date.
     onChange(addRoleToResume(value, `exp-${Date.now()}`));
   };
+
+  const rolesRemovable = canRemoveRole(value);
+
+  // Removing a role also drops every piece of local UI state that belonged to it (STAR vault open
+  // flag, metric drafts, imported-date warning, dismissed title chips). The pieces are kept in the
+  // Undo record so Undo brings the card back exactly as it was. Tool drawers, custom-tool inputs and
+  // stakeholder menus live inside the role card, so they unmount with it.
+  const handleRemoveRole = (roleId: string) => {
+    const result = removeRole(value, roleId);
+    if (!result) {
+      setConfirmRemoveId(null);
+      return;
+    }
+    const star = splitRoleKeys(openStarVaultIds, roleId);
+    const metrics = splitRoleKeys(metricDrafts, roleId);
+    const dates = splitRoleKeys(importedDateWarnings, roleId);
+    const dismissed = splitRoleKeys(dismissedSuggestions, roleId);
+    setOpenStarVaultIds(star.kept);
+    setMetricDrafts(metrics.kept);
+    setImportedDateWarnings(dates.kept);
+    setDismissedSuggestions(dismissed.kept);
+    setConfirmRemoveId(null);
+    setLastRemoval({
+      removed: result.removed,
+      after: result.resume,
+      ui: { star: star.dropped, metrics: metrics.dropped, dates: dates.dropped, dismissed: dismissed.dropped },
+    });
+    onChange(result.resume);
+  };
+
+  const handleRemoveClick = (exp: WorkExperienceEntry) => {
+    if (!rolesRemovable) return;
+    if (isRoleUntouched(exp)) handleRemoveRole(exp.id);
+    else setConfirmRemoveId(exp.id);
+  };
+
+  const handleUndoRemoval = () => {
+    if (!lastRemoval) return;
+    const { removed, ui } = lastRemoval;
+    setOpenStarVaultIds((prev) => ({ ...prev, ...ui.star }));
+    setMetricDrafts((prev) => ({ ...prev, ...ui.metrics }));
+    setImportedDateWarnings((prev) => ({ ...prev, ...ui.dates }));
+    setDismissedSuggestions((prev) => ({ ...prev, ...ui.dismissed }));
+    setLastRemoval(null);
+    onChange(restoreRole(value, removed));
+  };
+
+  // The Undo bar only lives until the resume changes again (any edit, in any tab) or it is dismissed.
+  const undoVisible = !!lastRemoval && lastRemoval.after === value;
+  useEffect(() => {
+    if (lastRemoval && lastRemoval.after !== value) setLastRemoval(null);
+  }, [value, lastRemoval]);
+  // Keyboard users land on Undo right after a removal.
+  useEffect(() => {
+    if (undoVisible) undoButtonRef.current?.focus({ preventScroll: true });
+  }, [undoVisible]);
+
+  const renderUndoBar = () => (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="role-removed-banner"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800"
+    >
+      <span className="min-w-0 break-words">
+        Role removed{" "}—{" "}
+        <button
+          ref={undoButtonRef}
+          type="button"
+          data-testid="role-removed-undo"
+          onClick={handleUndoRemoval}
+          className="whitespace-nowrap rounded font-semibold text-indigo-800 underline hover:text-indigo-950"
+        >
+          Undo
+        </button>
+      </span>
+      <button
+        type="button"
+        data-testid="role-removed-dismiss"
+        onClick={() => setLastRemoval(null)}
+        className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+      >
+        Dismiss
+      </button>
+    </div>
+  );
 
   return (
     <div className="w-full min-w-0 space-y-6">
@@ -410,6 +520,8 @@ export function Tab1MyProfileEditor({
           </div>
 
           {value.workExperience.map((exp, expIdx) => {
+            const showUndoHere = undoVisible && lastRemoval !== null && Math.min(lastRemoval.removed.index, value.workExperience.length) === expIdx;
+            const confirmingRemove = confirmRemoveId === exp.id && rolesRemovable;
             const effectiveTrack = exp.roleTrackOverride ?? value.roleTrack;
             const isBridge = effectiveTrack !== value.roleTrack;
             const suggestion = scorecardSuggestionFor(value, exp);
@@ -430,13 +542,16 @@ export function Tab1MyProfileEditor({
             const isStarOpen = !!openStarVaultIds[exp.id];
 
             return (
+              <React.Fragment key={exp.id}>
+              {showUndoHere && renderUndoBar()}
               <article
-                key={exp.id}
+                data-role-card={exp.id}
                 className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
               >
                 {/* Role Metadata Row: this job's OWN scorecard, independent of the Target Role Track */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="border-b border-slate-100 pb-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                     <span className="shrink-0 rounded bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
                       Role #{expIdx + 1}
                     </span>
@@ -457,7 +572,56 @@ export function Tab1MyProfileEditor({
                     )}
                   </div>
 
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  {/* Remove role: top-right of the card header. Disabled on the last remaining role. */}
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      removeButtonRefs.current[exp.id] = el;
+                    }}
+                    data-testid={`role-remove-${exp.id}`}
+                    aria-label="Remove role"
+                    title={rolesRemovable ? "Remove this role" : LAST_ROLE_TITLE}
+                    disabled={!rolesRemovable}
+                    aria-expanded={confirmingRemove}
+                    onClick={() => handleRemoveClick(exp)}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-slate-300 bg-white text-base font-semibold leading-none text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-300 disabled:hover:bg-white disabled:hover:text-slate-700"
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+
+                {confirmingRemove && (
+                  <div
+                    role="group"
+                    aria-label="Confirm role removal"
+                    data-testid={`role-remove-confirm-${exp.id}`}
+                    className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-950"
+                  >
+                    <span className="min-w-0 break-words font-semibold">Remove role?</span>
+                    <button
+                      type="button"
+                      data-testid={`role-remove-confirm-yes-${exp.id}`}
+                      onClick={() => handleRemoveRole(exp.id)}
+                      className="shrink-0 whitespace-nowrap rounded-md bg-red-800 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-900"
+                    >
+                      Confirm remove
+                    </button>
+                    <button
+                      type="button"
+                      autoFocus
+                      data-testid={`role-remove-confirm-cancel-${exp.id}`}
+                      onClick={() => {
+                        setConfirmRemoveId(null);
+                        removeButtonRefs.current[exp.id]?.focus();
+                      }}
+                      className="shrink-0 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+
+                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
                     <label
                       htmlFor={`role-scorecard-${exp.id}`}
                       className="text-[11px] font-medium text-slate-600"
@@ -2257,8 +2421,10 @@ export function Tab1MyProfileEditor({
                   )}
                 </div>
               </article>
+              </React.Fragment>
             );
           })}
+          {undoVisible && lastRemoval !== null && lastRemoval.removed.index >= value.workExperience.length && renderUndoBar()}
 
           {/* Skills: plain list plus the target-job tool selector (verified tools only) */}
           <section

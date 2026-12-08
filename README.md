@@ -102,6 +102,30 @@ One source of truth — `src/lib/resume/toolCatalog.ts` — feeds Tab 1, the imp
 - **Gate 1.** A tool counts only when it is selected on **that role** (preset or custom). Another employer's selected or attested tools, JD-only tools and Skills-list entries never count, and naming a catalog product (or any alias) a win did not attest fails closed — except when it is the role's own employer name ("Slack Technologies"). GENERAL keeps its original per-win attestation for names outside the original catalogue.
 - **Job-targeted Skills sync** (`toolSync.ts`, `TargetToolSelector.tsx` in Tab 1's new Skills section; compact quick-sync in Tab 2 after analyzing a JD). The universe is the candidate's verified tools across roles. Badges: **Matches Target JD** (Tier 1–3), **Matches Target Track**, **Other Verified Tool**. "Apply Job-Relevant Tools to Resume Skills" keeps every non-tool skill, lists JD matches first then target-track matches (cap 12), and drops verified tools that are not job-relevant; manual toggles work per tool. JD tools you never verified are shown as gaps and never added.
 
+## Removing a role and dark mode (workspace UI only)
+
+**Remove role (Tab 1).** Every role card has an `×` (Remove role) button at the top right of its header.
+A role that is exactly what `+ Add Role` created (no company, title, location, bullets, scope data, tools,
+metrics or notes; the date placeholders and the scorecard the app set do not count) is removed in one click.
+A role with any of that shows an inline `Remove role?` → `Confirm remove` / `Cancel` bar in the card header
+(never `window.confirm`). After a removal a `Role removed — Undo` bar appears where the card was; `Undo`
+puts the exact role back at its original array index, and any other edit (or `Dismiss`) clears the bar. With
+one role left the button is disabled (`title="At least one role is required"`), so the resume never has 0 roles.
+Remaining cards re-number, Tab 1's per-role UI state (STAR vault flag, metric drafts, imported-date warning,
+dismissed title chips) is dropped, and the Tab 2/4/5/6 stale keys, which hash the whole resume, invalidate
+results automatically. Rules live in `src/lib/resume/roleRemoval.ts` (pure, unit-tested).
+
+**Dark mode.** A `Dark mode` toggle in the workspace header (`aria-pressed`) puts a `dark` class on `<html>`,
+saves `"light" | "dark"` in `localStorage["reza-theme"]`, and on a first visit follows the OS
+`prefers-color-scheme`. `THEME_INIT_SCRIPT` (`src/lib/ui/theme.ts`) runs in `<head>` before first paint, so there
+is no white flash and no hydration mismatch (`<html suppressHydrationWarning>`; the toggle reads the real class
+after mount). Tailwind v4: `@custom-variant dark (&:where(.dark, .dark *));` plus a palette remap in
+`globals.css`: the editor styles everything with `--color-*` utilities, so dark mode remaps those variables once
+(white → slate-900, page → slate-950, borders/text flip, every status tint mirrors) instead of duplicating `dark:`
+classes. **The visual resume paper is white with dark ink in both themes** (`light-scope` restores the light
+palette inside `PaperPreview`'s sheet, and the templates paint with inline styles), so it always matches the
+white `.docx` / `.pdf`. The theme never reaches `ResumeData`, the templates or the exporters.
+
 ## Tab 4 — real-file ATS audit and export
 
 `POST /api/ats-audit` builds your actual `.docx` and `.pdf` **in memory** with the canonical exporters (after the same minimise → mask → preflight pipeline), reads them back, runs 8 deterministic Pass / Warn / Fail checks and returns a transparent 0–100 **ATS Structural Readiness Score**. Nothing is stored, logged or returned as a file. If the export preflight would withhold the files, the response is `{ status: "blocked", preflight }` with a jump-to-fix target per issue and no files are generated.
