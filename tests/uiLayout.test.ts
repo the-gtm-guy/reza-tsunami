@@ -280,3 +280,143 @@ test("UI-13 role tool picker: both preset chip groups wrap cleanly, buttons neve
   }
   assert.ok(picker.includes("Highly expected for") && picker.includes("Nice-to-have &amp; modern stack"));
 });
+
+// ---------------------------------------------------------------------------------------------
+// Role removal + dark mode (PR #13): chrome stays sentence/Title case, buttons stay on one line,
+// every panel / Jump-to-Fix id is still present.
+// ---------------------------------------------------------------------------------------------
+
+/** An opening <button ...> tag; `=>` inside an onClick handler does not end it. */
+const buttonOpenTags = (src: string): string[] => [...src.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0]);
+
+test("UI-14 role removal and dark mode add zero `uppercase` anywhere in the editor chrome or the preview page", () => {
+  const files = [...editorFiles.map((f) => `src/components/editor/${f}`), "src/app/preview/page.tsx", "src/app/layout.tsx"];
+  assert.ok(files.includes("src/components/editor/ThemeToggle.tsx"), "the new toggle is part of the scanned editor files");
+  for (const f of files) {
+    const src = read(f);
+    assert.ok(!/\buppercase\b|\bnormal-case\b/.test(src), `${f} uses a case utility`);
+    assert.ok(!/text-transform\s*:/i.test(src), `${f} sets text-transform`);
+  }
+  assert.ok(!/text-transform\s*:\s*uppercase/i.test(globals));
+});
+
+test("UI-15 every new button (x remove, Confirm remove, Cancel, Undo, Dismiss, Dark mode, preview zoom) stays on one line", () => {
+  const toggle = read("src/components/editor/ThemeToggle.tsx");
+  const paper = read("src/components/editor/PaperPreview.tsx");
+  const removal =
+    tab1.slice(tab1.indexOf("const renderUndoBar"), tab1.indexOf('return (\n    <div className="w-full min-w-0 space-y-6"')) +
+    tab1.slice(tab1.indexOf("{/* Remove role: top-right"), tab1.indexOf("{/* Per-Role Stakeholder Quick Status"));
+  const sources: Array<[string, string, number]> = [["ThemeToggle", toggle, 1], ["PaperPreview", paper, 1], ["Tab 1 role removal", removal, 5]];
+  for (const [name, src, min] of sources) {
+    const tags = buttonOpenTags(src);
+    assert.ok(tags.length >= min, `${name} has ${min}+ buttons`);
+    for (const tag of tags) {
+      // PaperPreview's zoom buttons take the shared `btn(...)` helper, which carries whitespace-nowrap.
+      assert.match(tag, /whitespace-nowrap|\bbtn\(/, `${name}: ${tag.slice(0, 80).replace(/\s+/g, " ")}`);
+    }
+  }
+  assert.ok(paper.includes("`whitespace-nowrap px-2.5 py-1 font-semibold"), "btn() helper keeps nowrap");
+  assert.ok(tab1.includes("+ Add Role") && /whitespace-nowrap[^"]*"\s*>\s*\+ Add Role/.test(tab1), "+ Add Role is still single-line");
+  // The theme button is in the shell header, outside every tab pane, so switching tabs never hides it.
+  assert.ok(page.indexOf("<ThemeToggle />") < page.indexOf('role="tablist"'));
+});
+
+test("UI-16 role removal and dark mode keep every tab panel / Jump-to-Fix / contact / proof DOM id", () => {
+  for (const id of ["tab-1-panel", "tab-2-panel", "tab-3-panel", "tab-4-panel", "tab-5-panel", "tab-6-panel"]) {
+    assert.ok(WORKSPACE_TABS.some((t) => t.panelId === id), id);
+  }
+  // Every static `id="..."` / template `id={`...`}` literal in the editor chrome and the preview page,
+  // as of main b496559 (before role removal and dark mode). Each must still be rendered.
+  const PINNED_IDS: string[] = [
+    "about",
+    "contact-cityState",
+    "contact-email",
+    "contact-fullName",
+    "contact-targetHeadline",
+    "general-kpi-units",
+    "headline",
+    "import-resume-heading",
+    "role-track-heading",
+    "role-track-helper",
+    "skills",
+    "skills-add-input",
+    "skills-heading",
+    "skills-section",
+    "stakeholder-lens-heading",
+    "tab-1-panel",
+    "tab-2-panel",
+    "tab-3-panel",
+    "tab-4-panel",
+    "tab-5-panel",
+    "tab-6-panel",
+    "tab2-job-description",
+    "{`add-quota-period-${roleId}`}",
+    "{`add-sdm-quota-period-${roleId}`}",
+    "{`ae-acv-${exp.id}`}",
+    "{`ae-add-year-${exp.id}`}",
+    "{`ae-methodologies-${exp.id}`}",
+    "{`ae-period-${exp.id}-${yrIdx}`}",
+    "{`ae-rank-${exp.id}`}",
+    "{`ae-year-${exp.id}-${yrIdx}`}",
+    "{`bullet-final-${exp.id}-${bIdx}`}",
+    "{`commercial-proof-details-${roleId}`}",
+    "{`contact-${key}`}",
+    "{`dates-confirm-${exp.id}`}",
+    "{`grr-pct-input-${exp.id}`}",
+    "{`proof-activity-ratio-${roleId}`}",
+    "{`proof-acv-band-max-${roleId}`}",
+    "{`proof-acv-band-min-${roleId}`}",
+    "{`proof-ae-acceptance-${roleId}`}",
+    "{`proof-avg-acv-${roleId}`}",
+    "{`proof-closed-arr-influenced-${roleId}`}",
+    "{`proof-conv-to-meeting-${roleId}`}",
+    "{`proof-inbound-sla-${roleId}`}",
+    "{`proof-meetings-month-${roleId}`}",
+    "{`proof-motion-${roleId}`}",
+    "{`proof-opp-to-close-${roleId}`}",
+    "{`proof-progression-${roleId}`}",
+    "{`proof-ramp-speed-${roleId}`}",
+    "{`proof-reply-rate-${roleId}`}",
+    "{`proof-show-rate-${roleId}`}",
+    "{`proof-team-rank-${roleId}`}",
+    "{`quota-period-label-${row.id}`}",
+    "{`quota-period-pct-${row.id}`}",
+    "{`quota-period-pipeline-${row.id}`}",
+    "{`quota-period-year-${row.id}`}",
+    "{`role-${x.roleId}`}",
+    "{`role-company-${exp.id}`}",
+    "{`role-custom-tool-${id}`}",
+    "{`role-custom-tool-error-${id}`}",
+    "{`role-end-${exp.id}`}",
+    "{`role-scorecard-${exp.id}`}",
+    "{`role-start-${exp.id}`}",
+    "{`role-title-${exp.id}`}",
+    "{`role-tool-search-${id}`}",
+    "{`role-tools-drawer-${id}`}",
+    "{`scope-persona-${exp.id}`}",
+    "{`scope-segment-${exp.id}`}",
+    "{`sdm-quota-period-label-${row.id}`}",
+    "{`sdm-quota-period-pct-${row.id}`}",
+    "{`sdm-quota-period-pipeline-${row.id}`}",
+    "{`sdm-quota-period-year-${row.id}`}",
+    "{`sdm-quota-periods-${roleId}`}",
+    "{`sdr-attainment-input-${exp.id}`}",
+    "{`sdr-motion-tags-${exp.id}`}",
+    "{`sdr-pipeline-input-${exp.id}`}",
+    "{`sdr-quota-periods-${roleId}`}",
+    "{`workspace-pane-${tab}`}",
+    "{`workspace-tab-${t.key}`}"
+  ];
+  const editorSrc = editorFiles.map((f) => read(`src/components/editor/${f}`)).join("\n") + page;
+  const present = new Set<string>();
+  for (const m of editorSrc.matchAll(/\bid=(?:"([^"]+)"|\{`([^`]+)`\})/g)) present.add(m[1] ?? `{\`${m[2]}\`}`);
+  const missing = PINNED_IDS.filter((id) => !present.has(id));
+  assert.deepEqual(missing, [], `DOM ids removed: ${missing.join(", ")}`);
+  assert.ok(PINNED_IDS.length >= 70, "the pinned list is not accidentally empty");
+  for (const group of ["contact-", "role-title-", "role-company-", "role-start-", "role-end-", "dates-confirm-", "proof-", "tab2-job-description", "skills-section"]) {
+    assert.ok(PINNED_IDS.some((id) => id.includes(group)), `pinned list covers ${group}`);
+  }
+  assert.ok(editorSrc.includes("bullet-final-"), "bullet Jump-to-Fix ids");
+  // The sticky tab bar and both columns are untouched by the theme.
+  for (const t of ['data-testid="workspace-tabs"', 'data-testid="workspace-column"', 'data-testid="preview-column"']) assert.ok(page.includes(t), t);
+});
