@@ -227,6 +227,8 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 | `src/lib/resume/toolCatalog.ts` | Categorized tool catalog, ATS alias map, context-guarded `detectTools`, custom-tool validation, quick-picks, search |
 | `src/lib/resume/roleTools.ts`, `toolSync.ts` | Role tool selection helpers + verified inventory; job-targeted Skills sync (plan / apply / manual toggle / gaps) |
 | `src/components/editor/RoleToolPicker.tsx`, `TargetToolSelector.tsx` | Per-role searchable tool picker; target-job tool selector (Tab 1 Skills, Tab 2 quick-sync) |
+| `src/lib/resume/stakeholders.ts`, `performanceSnapshot.ts` | Canonical Stakeholder Lens registry (`RECRUITER`, `SALES_LEADER`, `SDR_MANAGER`, `CROSS_STAKEHOLDER`), `#1`–`#5` signal coverage + DOM focus IDs, Cross-Stakeholder Placement Matrix, and single-column 2-line Performance Snapshot |
+| `src/components/editor/StakeholderLensControls.tsx`, `StakeholderProofFields.tsx` | Tab 1 `+ Add Stakeholder` dropdown, removable chips, `#1`–`#5` field badges, Priority Checklist jump bar, Placement Guide drawer, and Commercial Proof & Conversion Metrics editor |
 
 ## Changes to the canonical schema (all additive / defaulted)
 - `sdr.attainmentPeriodLabel`, `sdr.quotaMetric`, `sdr.pipelineWindowLabel`
@@ -238,6 +240,7 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 - `ae.multiYearAttainment[].periodLabel` (`FY | Q1–Q4 | H1 | H2`) and `sdm.quotaPeriods` are optional with no default (absent in older data, no version bump needed).
 - `scopeHeader.roleTools` (optional string list, no default): tools selected on a role for any track; absent in older data. Skills gains a Tab 1 editor and the target-job tool selector.
 - `ROLE_TRACKS` adds `SALES_DEVELOPMENT_MANAGER`, `SALES_ENABLEMENT`, `REVOPS`, `SALES_OPS_MANAGEMENT`; `scopeHeader.sdm`, `.enablement`, `.revops`, `.salesOps` are optional (absent in older data, no version bump needed).
+- `STAKEHOLDER_LENSES` (`RECRUITER | SALES_LEADER | SDR_MANAGER | CROSS_STAKEHOLDER`), `activeStakeholders` (optional, never rendered in exported resume text), `includePerformanceSnapshot` (optional boolean; absent/false = omitted so legacy exports stay byte-identical), and optional GTM proof fields (`motion`, `teamRank`, `avgAcvUsd`, `acvBand`, `qualifiedMeetingsPerMonth`, `closedWonArrInfluencedUsd`, `showRatePct`, `aeAcceptanceRatePct`, `oppToCloseRatePct`, `conversationToMeetingPct`, `coldEmailReplyRatePct`, `activityToMeetingRatio`, `rampSpeed`, `inboundSla`, `progressionNote`) with zero mutating defaults.
 
 ## Pre-export preflight (release blockers from the Dec 5 audit)
 Both exports run `preflightResume()` before anything is rendered. It never rewrites the user's text — it reports the role and field, returns `422 { preflight: [...] }` and no file. Drafts stay editable in the UI (inline "Draft — blocked from export" notes + a "Fix before exporting" list).
@@ -276,6 +279,7 @@ node scripts/e2e-tracks-pivot-http.ts   # new-track headers in real .docx/.pdf (
 node scripts/e2e-tool-catalog-http.ts   # tool catalog, per-role verification, synced Skills in real downloads
 node scripts/e2e-quota-periods-http.ts   # Monthly quota + multi-period SDR history: real .docx/.pdf, Gate 1 swaps, scanner, LinkedIn range headline, brag book
 node scripts/e2e-ae-sdm-quarters-http.ts   # AE quarters + SDM team periods: real .docx/.pdf, 422 paths, Gate 1 swaps, scanner, LinkedIn range headline, brag book
+node scripts/e2e-stakeholder-lens-http.ts   # Stakeholder lenses, expanded GTM proof metrics, 2-line Performance Snapshot, masking, Gate 1 isolation, LinkedIn & brag book
 node scripts/export-samples.ts samples   # 4 templates x masked/full x docx/pdf
 ```
 

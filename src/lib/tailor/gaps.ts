@@ -17,6 +17,7 @@ import {
   sdmOf,
 } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
+import { proofMetricsOf } from "../resume/stakeholders.ts";
 import { attestedToolNames, findCatalogTool } from "../resume/toolCatalog.ts";
 import { termPresent } from "./target.ts";
 
@@ -112,6 +113,23 @@ export function roleSignals(h: ScopeHeader, t: RoleTrack) {
           .map((k) => k.label),
       );
       break;
+  }
+  if (t !== "GENERAL") {
+    const p = proofMetricsOf(h);
+    if (p.motion) labels.push(p.motion.toLowerCase());
+    if (p.teamRank) labels.push("team rank", "stack rank");
+    metric(p.avgAcvUsd, "ACV", "annual contract value");
+    metric(p.qualifiedMeetingsPerMonth, "qualified meetings");
+    metric(p.closedWonArrInfluencedUsd, "closed-won ARR", "ARR influenced");
+    metric(p.showRatePct, "show rate", "meetings held");
+    metric(p.aeAcceptanceRatePct, "AE acceptance rate", "SAO");
+    metric(p.oppToCloseRatePct, "opportunity-to-close");
+    metric(p.conversationToMeetingPct, "conversation-to-meeting");
+    metric(p.coldEmailReplyRatePct, "cold email reply rate", "reply rate");
+    if (p.activityToMeetingRatio) labels.push("conversion efficiency");
+    if (p.rampSpeed) labels.push("ramp time", "ramp speed");
+    if (p.inboundSla) labels.push("speed-to-lead", "inbound SLA", "SLA");
+    if (p.progressionNote) labels.push("career progression");
   }
   return { skills, labels };
 }

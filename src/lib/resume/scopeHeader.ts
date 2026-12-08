@@ -13,11 +13,12 @@
  * closed/quota dollars when the % is blank, and (b) a coarse ACV band when masking —
  * both are surfaced as `info` warnings so the user can confirm them.
  */
-import type { GeneralKpi, RoleTrack, ScopeHeader } from "../schema/resumeSchema";
+import type { AcvBand, GeneralKpi, RoleTrack, ScopeHeader } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { findMaskLeakFigures, stripMoneyClauses } from "./moneyFigures.ts";
 import { cadenceWord, findDuplicateQuotaPeriods, hasQuotaValue, isCompleteQuotaPeriod, quotaPeriodText, quotaPeriodsOf, sortQuotaPeriods } from "./quotaPeriods.ts";
 import { aePeriodText, findDuplicateAePeriods, fiscalYearNumber, hasAePeriodYear, sortAeRows } from "./aePeriods.ts";
+import { GTM_MOTION_LABELS, proofMetricsOf } from "./stakeholders.ts";
 
 export const MIDDOT = " · ";
 export const SEGMENT_SEPARATOR = " | ";
@@ -164,6 +165,19 @@ export function containsDollarFigure(text: string): boolean {
   return findMaskLeakFigures(text).length > 0;
 }
 
+/**
+ * Custom deal-size band honored for `track` when masking. `ae.acvBand` is scoped strictly to
+ * ACCOUNT_EXECUTIVE (so a leftover AE band on a CS role never launders raw $); SDR/BDR and
+ * SALES_DEVELOPMENT_MANAGER honor `scope.acvBand` (or `scope.sdr.acvBand`).
+ */
+export function roleCustomAcvBand(scope: ScopeHeader, track: RoleTrack): AcvBand | null {
+  if (track === "ACCOUNT_EXECUTIVE") return scope.ae.acvBand ?? scope.acvBand ?? null;
+  if (track === "SDR_BDR" || track === "SALES_DEVELOPMENT_MANAGER") {
+    return scope.acvBand ?? scope.sdr.acvBand ?? null;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Per-track builders
 // ---------------------------------------------------------------------------
@@ -233,9 +247,11 @@ const yearOf = fiscalYearNumber;
 function buildAe(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const { ae } = scope;
   const { segment, persona, deal } = freeText(scope, ctx);
+  const proof = proofMetricsOf(scope);
 
   // --- Scope: segment (buyers · ACV · cycle · win rate)
   const facts: string[] = [];
+  if (proof.motion) facts.push(GTM_MOTION_LABELS[proof.motion]);
   if (persona) facts.push(persona);
   if (ae.acv !== null || ae.acvBand) {
     if (ctx.mask) {
@@ -336,7 +352,9 @@ function buildAe(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
       parts.push(ae.rankOrClub.trim());
     }
   }
-  if (parts.length) segments.push({ label: "Attainment", value: parts.join(MIDDOT) });
+  parts.push(...sharedProofParts(scope, "ACCOUNT_EXECUTIVE", ctx));
+  const aeShown = parts.filter(Boolean);
+  if (aeShown.length) segments.push({ label: "Attainment", value: aeShown.join(MIDDOT) });
   return segments;
 }
 
@@ -353,9 +371,18 @@ function buildAe(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
 function buildSdr(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const { sdr } = scope;
   const { segment, persona, deal } = freeText(scope, ctx);
+  const proof = proofMetricsOf(scope);
+  const customBand = roleCustomAcvBand(scope, "SDR_BDR");
+
+  const scopeFacts: string[] = [];
+  if (proof.motion) scopeFacts.push(GTM_MOTION_LABELS[proof.motion]);
+  if (persona) scopeFacts.push(persona);
+  const acvText = formatProofAcv(proof.avgAcvUsd, customBand, ctx);
+  if (acvText) scopeFacts.push(acvText);
+  if (scopeFacts.length === 0 && !segment && deal) scopeFacts.push(deal);
 
   const segments: ScopeHeaderSegment[] = [];
-  const scopeValue = leadWithParens(segment, [persona || (segment ? "" : deal)]);
+  const scopeValue = leadWithParens(segment, scopeFacts);
   if (scopeValue) segments.push({ label: "Scope", value: scopeValue });
 
   const history = quotaPeriodsOf(sdr);
@@ -427,7 +454,8 @@ function buildSdr(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
       );
     }
   }
-  if (parts.length) segments.push({ label: "Attainment", value: parts.join(MIDDOT) });
+  parts.push(...sharedProofParts(scope, "SDR_BDR", ctx));
+  if (parts.length) segments.push({ label: "Attainment", value: parts.filter(Boolean).join(MIDDOT) });
   return segments;
 }
 
@@ -464,7 +492,9 @@ function buildCs(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
     if (ctx.mask) hiddenDollar(ctx, "expansion ARR ($)");
     else parts.push(`${formatUsdCompact(cs.expansionArr)} Expansion ARR`);
   }
-  if (parts.length) segments.push({ label: "Metrics", value: parts.join(MIDDOT) });
+  parts.push(...sharedProofParts(scope, "CUSTOMER_SUCCESS", ctx));
+  const csShown = parts.filter(Boolean);
+  if (csShown.length) segments.push({ label: "Metrics", value: csShown.join(MIDDOT) });
   return segments;
 }
 
@@ -572,6 +602,87 @@ function scorecardText(ctx: Ctx, value: string, what: string): string {
   return kept;
 }
 
+function formatProofAcv(
+  avgAcvUsd: number | null,
+  customBand: AcvBand | null,
+  ctx: Ctx
+): string {
+  if (avgAcvUsd === null && !customBand) return "";
+  if (ctx.mask) {
+    if (customBand) return `${formatUsdBand(customBand.minUsd, customBand.maxUsd)} ACV`;
+    if (avgAcvUsd !== null) {
+      const band = acvBandLabel(avgAcvUsd);
+      warn(
+        ctx,
+        "ACV_BAND_DERIVED",
+        "info",
+        `Deal-size band ${band} was derived from your ACV. Set a custom band if it does not fit.`
+      );
+      return `${band} ACV`;
+    }
+    return "";
+  }
+  if (avgAcvUsd !== null) return `${formatUsdCompact(avgAcvUsd)} ACV`;
+  if (customBand) return `${formatUsdBand(customBand.minUsd, customBand.maxUsd)} ACV`;
+  return "";
+}
+
+/**
+ * Shared additive GTM proof metrics (Stakeholder Lens fields) formatted with strict fail-closed
+ * masking. Returns `[]` when none of the optional proof fields are set, preserving 100% legacy output.
+ */
+function sharedProofParts(scope: ScopeHeader, track: RoleTrack, ctx: Ctx): string[] {
+  const p = proofMetricsOf(scope);
+  const out: string[] = [];
+
+  if (p.teamRank && !(track === "ACCOUNT_EXECUTIVE" && scope.ae.rankOrClub.trim())) {
+    const rank = scorecardText(ctx, p.teamRank, "the team rank");
+    if (rank) out.push(rank);
+  }
+  if (p.closedWonArrInfluencedUsd !== null) {
+    if (ctx.mask) {
+      hiddenDollar(ctx, "closed-won ARR influenced ($)");
+    } else {
+      out.push(`${formatUsdCompact(p.closedWonArrInfluencedUsd)} Closed-Won ARR Influenced`);
+    }
+  }
+  if (p.qualifiedMeetingsPerMonth !== null) {
+    out.push(`${p.qualifiedMeetingsPerMonth} Qualified Meetings/Mo`);
+  }
+  if (p.showRatePct !== null) {
+    out.push(`${p.showRatePct}% Show Rate`);
+  }
+  if (p.aeAcceptanceRatePct !== null) {
+    out.push(`${p.aeAcceptanceRatePct}% AE Acceptance`);
+  }
+  if (p.oppToCloseRatePct !== null) {
+    out.push(`${p.oppToCloseRatePct}% Opp-to-Close`);
+  }
+  if (p.conversationToMeetingPct !== null) {
+    out.push(`${p.conversationToMeetingPct}% Conv-to-Meeting`);
+  }
+  if (p.coldEmailReplyRatePct !== null) {
+    out.push(`${p.coldEmailReplyRatePct}% Reply Rate`);
+  }
+  if (p.activityToMeetingRatio) {
+    const ratio = scorecardText(ctx, p.activityToMeetingRatio, "the activity-to-meeting ratio");
+    if (ratio) out.push(ratio);
+  }
+  if (p.rampSpeed) {
+    const ramp = scorecardText(ctx, p.rampSpeed, "the ramp speed");
+    if (ramp) out.push(labeled("Ramp", ramp, /\bramp/i));
+  }
+  if (p.inboundSla) {
+    const sla = scorecardText(ctx, p.inboundSla, "the inbound SLA");
+    if (sla) out.push(labeled("Inbound SLA", sla, /\bsla|speed[- ]to[- ]lead/i));
+  }
+  if (p.progressionNote) {
+    const prog = scorecardText(ctx, p.progressionNote, "the progression note");
+    if (prog) out.push(prog);
+  }
+  return out;
+}
+
 /** "Label: value" unless the candidate's own text already names the measure ("Ramp cut 30%"). */
 function labeled(label: string, value: string, selfDescribing: RegExp): string {
   if (!value) return "";
@@ -660,6 +771,10 @@ function sdmPeriodList(sdm: ReturnType<typeof sdmOf>, ctx: Ctx): string {
 function buildSdm(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const sdm = sdmOf(scope);
   const { segment, persona, deal } = freeText(scope, ctx);
+  const proof = proofMetricsOf(scope);
+  const customBand = roleCustomAcvBand(scope, "SALES_DEVELOPMENT_MANAGER");
+  const motion = proof.motion ? GTM_MOTION_LABELS[proof.motion] : "";
+  const acvText = formatProofAcv(proof.avgAcvUsd, customBand, ctx);
   const team = sdm.teamSize !== null ? `${sdm.teamSize} ${sdm.teamSize === 1 ? "Rep" : "Reps"} Managed` : "";
   const parts: string[] = [
     sdmPeriodList(sdm, ctx),
@@ -672,7 +787,8 @@ function buildSdm(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   }
   parts.push(labeled("Avg Ramp", scorecardText(ctx, sdm.avgRampTime, "the average ramp time"), /\bramp/i));
   parts.push(pctPart(sdm.sqoConversionRate, "SQO Conversion"));
-  return segmentsOf(scopeWithFallback(segment, [team, persona], deal), "Attainment", parts);
+  parts.push(...sharedProofParts(scope, "SALES_DEVELOPMENT_MANAGER", ctx));
+  return segmentsOf(scopeWithFallback(segment, [motion, team, persona, acvText], deal), "Attainment", parts);
 }
 
 /**
@@ -694,6 +810,7 @@ function buildEnablement(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
       scorecardText(ctx, en.winRateOrQuotaLift, "the win-rate/quota lift"),
       /\b(?:win[- ]?rate|quota|attainment)\b/i
     ),
+    ...sharedProofParts(scope, "SALES_ENABLEMENT", ctx),
   ];
   return segmentsOf(scopeWithFallback(segment, [supporting, persona], deal), "Metrics", parts);
 }
@@ -716,6 +833,7 @@ function buildRevOps(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
       scorecardText(ctx, ro.cycleOrEfficiencyGain, "the cycle/efficiency gain"),
       /\b(?:cycle|efficien|velocity)/i
     ),
+    ...sharedProofParts(scope, "REVOPS", ctx),
   ];
   return segmentsOf(scopeWithFallback(segment, [scale, persona], deal), "Metrics", parts);
 }
@@ -735,6 +853,7 @@ function buildSalesOps(scope: ScopeHeader, ctx: Ctx): ScopeHeaderSegment[] {
   const parts = [
     pctPart(so.forecastAccuracyPct, "Forecast Accuracy"),
     labeled("Deal Desk SLA", scorecardText(ctx, so.dealDeskSlaTurnaround, "the deal desk SLA"), /\b(?:deal desk|sla)\b/i),
+    ...sharedProofParts(scope, "SALES_OPS_MANAGEMENT", ctx),
   ];
   return segmentsOf(scopeWithFallback(segment, [org, planning, persona], deal), "Metrics", parts);
 }

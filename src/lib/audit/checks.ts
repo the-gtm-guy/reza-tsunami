@@ -5,10 +5,10 @@
  * Score weights sum to 100 (see WEIGHTS); pass = full, warn = half, fail = 0; `na` is excluded.
  */
 import { ATS_DATE_REGEX, ATS_SAFE_FONTS, type ResumeData } from "../schema/resumeSchema.ts";
-import { SECTION_TITLES, dateRange, type Block } from "../export/resumeBlocks.ts";
+import { SECTION_TITLES, dateRange, roleTrackFor, type Block } from "../export/resumeBlocks.ts";
 import { CLEAN_FILENAME_RE } from "../export/filename.ts";
 import { findStarNarrative, findUnresolvedPlaceholders } from "../resume/bulletChecks.ts";
-import { findRawDollarFigures, stripDealSizeBands } from "../resume/scopeHeader.ts";
+import { findRawDollarFigures, roleCustomAcvBand, stripDealSizeBands } from "../resume/scopeHeader.ts";
 import { findMoneyFigures } from "../resume/moneyFigures.ts";
 import { isDemoProfile } from "../resume/profile.ts";
 import type { DocxExtract, PdfExtract } from "./extract.ts";
@@ -142,6 +142,9 @@ function itemsFromBlocks(resume: ResumeData, blocks: Block[]): Item[] {
         break;
       case "paragraph":
         items.push({ text: b.text, kind: "text", label: "Summary", fix: { tab: "profile", field: "executiveSummary" } });
+        break;
+      case "snapshot":
+        items.push({ text: b.text, kind: "text", label: "Performance Snapshot", fix: { tab: "profile", field: "workExperience" } });
         break;
       case "line":
         items.push({
@@ -497,7 +500,7 @@ function checkKeywords(ctx: AuditContext): AuditCheck {
 // 8. Export integrity & masking safety
 // ---------------------------------------------------------------------------------------------
 
-const UI_METADATA = /interviewStarNotes|rawText|verifiedMetrics|confirmedWin|datesConfirmed|sourceVersionHash|profileSource|\[object Object\]|\bundefined\b|\bNaN\b|STAR-SECRET|Mask Raw Dollar Quotas|Outcome Front-Loaded|Qualitative CAR|Jump to Fix|Run Real-File ATS Audit|Readiness Score|What the ATS Actually Sees|Fictional demo/;
+const UI_METADATA = /interviewStarNotes|rawText|verifiedMetrics|confirmedWin|datesConfirmed|sourceVersionHash|profileSource|activeStakeholders|includePerformanceSnapshot|CROSS_STAKEHOLDER|\[object Object\]|\bundefined\b|\bNaN\b|STAR-SECRET|Mask Raw Dollar Quotas|Outcome Front-Loaded|Qualitative CAR|Jump to Fix|Run Real-File ATS Audit|Readiness Score|What the ATS Actually Sees|Fictional demo/;
 
 function checkIntegrity(ctx: AuditContext): AuditCheck {
   const findings: AuditFinding[] = [];
@@ -565,7 +568,10 @@ function maskLeakFindings(ctx: AuditContext): AuditFinding[] {
   const out: AuditFinding[] = [];
   const items = itemsFromBlocks(ctx.resume, ctx.blocks);
   const maskedRole = new Map(ctx.resume.workExperience.map((e) => [e.id, e.scopeHeader.confidentialityMode]));
-  const bands = ctx.resume.workExperience.flatMap((e) => (e.scopeHeader.ae.acvBand ? [e.scopeHeader.ae.acvBand] : []));
+  const bands = ctx.resume.workExperience.flatMap((e) => {
+    const b = roleCustomAcvBand(e.scopeHeader, roleTrackFor(ctx.resume, e));
+    return b ? [b] : [];
+  });
   const stripAll = (t: string) => bands.reduce((acc, b) => stripDealSizeBands(acc, b), stripDealSizeBands(t, null));
 
   for (const format of ["docx", "pdf"] as const) {

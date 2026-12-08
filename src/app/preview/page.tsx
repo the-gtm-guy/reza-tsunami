@@ -10,6 +10,7 @@ import {
 } from "../../lib/schema/resumeSchema";
 import { applyEffectiveMasks, isCurrentRole, isRoleMasked } from "../../lib/resume/mask";
 import { buildScopeHeader } from "../../lib/resume/scopeHeader";
+import { buildPerformanceSnapshot } from "../../lib/resume/performanceSnapshot";
 import { buildResumeBlocks, roleTrackFor } from "../../lib/export/resumeBlocks";
 import { preflightResume, type PreflightIssue } from "../../lib/export/preflight";
 import { createBlankResume, isDemoProfile } from "../../lib/resume/profile";
@@ -453,6 +454,19 @@ function Workspace({ initial, onReset }: { initial: ResumeData; onReset: () => v
               /* What a parser reads, one line per role */
               <div data-testid="ats-plain-text">
                 <h3 className="text-sm font-semibold">What an ATS parser reads (plain text)</h3>
+                {effective.includePerformanceSnapshot && (
+                  <div className="mt-2 space-y-1 rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-800">
+                    {buildPerformanceSnapshot(effective).map((line, idx) => (
+                      <p
+                        key={`${line.label}-${idx}`}
+                        className="break-words font-mono text-[11px] leading-snug"
+                        data-snapshot-readout=""
+                      >
+                        {line.text}
+                      </p>
+                    ))}
+                  </div>
+                )}
                 <ol className="mt-2 space-y-2 text-xs text-slate-800">
                   {resume.workExperience.map((e) => {
                     const built = buildScopeHeader(e.scopeHeader, roleTrackFor(resume, e), {

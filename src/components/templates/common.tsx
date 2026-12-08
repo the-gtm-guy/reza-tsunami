@@ -10,6 +10,7 @@ import {
   type SectionKey,
 } from "../../lib/export/resumeBlocks";
 import { buildScopeHeader, type BuiltScopeHeader } from "../../lib/resume/scopeHeader";
+import { buildPerformanceSnapshot } from "../../lib/resume/performanceSnapshot";
 
 /** Visual knobs a template may change. Everything stays single-column plain text. */
 export interface TemplateTheme {
@@ -114,13 +115,24 @@ export function Section({
   theme: TemplateTheme;
 }) {
   switch (section) {
-    case "summary":
-      return resume.executiveSummary ? (
+    case "summary": {
+      const snapshotLines = buildPerformanceSnapshot(resume);
+      return resume.executiveSummary || snapshotLines.length > 0 ? (
         <>
           <Heading theme={theme}>{SECTION_TITLES.summary}</Heading>
-          <p style={{ margin: 0 }}>{resume.executiveSummary}</p>
+          {resume.executiveSummary && <p style={{ margin: 0 }}>{resume.executiveSummary}</p>}
+          {snapshotLines.map((line, idx) => (
+            <p
+              key={`${line.label}-${idx}`}
+              data-performance-snapshot=""
+              style={{ margin: idx === 0 && resume.executiveSummary ? "2pt 0 0 0" : "1pt 0 0 0" }}
+            >
+              <strong>{line.label}:</strong> {line.value}
+            </p>
+          ))}
         </>
       ) : null;
+    }
     case "skills":
       return resume.skills.length ? (
         <>

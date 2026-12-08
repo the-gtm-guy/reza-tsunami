@@ -115,6 +115,14 @@ export async function renderResumeDocx(resume: ResumeData): Promise<Buffer> {
           new Paragraph({ spacing: { after: 40 }, children: [run(block.text)] })
         );
         break;
+      case "snapshot":
+        children.push(
+          new Paragraph({
+            spacing: { before: 0, after: 20 },
+            children: [run(`${block.label}:`, { bold: true }), run(` ${block.value}`)],
+          })
+        );
+        break;
       case "role":
       case "entry":
         children.push(

@@ -10,6 +10,7 @@ import { dateRange, roleTrackFor } from "../export/resumeBlocks.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
 import { belowQuotaPeriods, belowQuotaRows, cadenceWord, isCompleteQuotaPeriod, periodOrder, quotaPeriodsOf, quotaPeriodText, sortQuotaPeriods } from "../resume/quotaPeriods.ts";
 import { aePeriodOf, aePeriodText } from "../resume/aePeriods.ts";
+import { GTM_MOTION_LABELS, proofMetricsOf } from "../resume/stakeholders.ts";
 import type { ScorecardRow } from "./types.ts";
 
 const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(1))}%`;
@@ -246,6 +247,43 @@ export function buildScorecard(resume: ResumeData): ScorecardRow[] {
         const unit = k.unit.trim();
         add(k.label.trim(), unit === "%" ? `${k.value}%` : unit === "USD" ? formatUsdCompact(k.value) : `${k.value}${unit ? ` ${unit}` : ""}`, k.period.trim());
       }
+    }
+
+    // Expanded GTM Proof Metrics (PRIVATE brag book: always UNMASKED so candidate has real numbers for prep)
+    if (track !== "GENERAL") {
+      const p = proofMetricsOf(h);
+      if (p.motion) add("Sales motion", GTM_MOTION_LABELS[p.motion]);
+      if (p.teamRank && !(track === "ACCOUNT_EXECUTIVE" && h.ae.rankOrClub.trim())) {
+        add("Team rank", p.teamRank);
+      }
+      if (p.avgAcvUsd !== null && !(track === "ACCOUNT_EXECUTIVE" && h.ae.acv !== null)) {
+        add("Average ACV", formatUsdCompact(p.avgAcvUsd));
+      }
+      if (p.qualifiedMeetingsPerMonth !== null) {
+        add("Qualified meetings / month", String(p.qualifiedMeetingsPerMonth));
+      }
+      if (p.closedWonArrInfluencedUsd !== null) {
+        add("Closed-won ARR influenced", formatUsdCompact(p.closedWonArrInfluencedUsd));
+      }
+      if (p.showRatePct !== null) {
+        add("Meetings held (show rate)", pct(p.showRatePct));
+      }
+      if (p.aeAcceptanceRatePct !== null) {
+        add("AE acceptance rate (SAOs)", pct(p.aeAcceptanceRatePct));
+      }
+      if (p.oppToCloseRatePct !== null) {
+        add("Opportunity-to-close rate", pct(p.oppToCloseRatePct));
+      }
+      if (p.conversationToMeetingPct !== null) {
+        add("Conversation-to-meeting rate", pct(p.conversationToMeetingPct));
+      }
+      if (p.coldEmailReplyRatePct !== null) {
+        add("Cold email reply rate", pct(p.coldEmailReplyRatePct));
+      }
+      add("Activity-to-meeting ratio", p.activityToMeetingRatio);
+      add("Ramp speed", p.rampSpeed);
+      add("Inbound speed-to-lead SLA", p.inboundSla);
+      add("Career progression", p.progressionNote);
     }
   }
   return rows;

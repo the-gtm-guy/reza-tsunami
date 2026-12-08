@@ -4,12 +4,14 @@ import { findStarNarrative } from "../resume/bulletChecks.ts";
 import type {
   ResumeData,
   RoleTrack,
+  StakeholderLens,
   WorkExperienceEntry,
 } from "../schema/resumeSchema";
 import { enablementOf, revopsOf, salesOpsOf, sdmOf } from "../schema/resumeSchema.ts";
 import { scorecardTagsFor } from "../resume/roleTracks.ts";
 import { findDuplicateQuotaPeriods, hasQuotaValue, isCompleteQuotaPeriod, quotaPeriodText, quotaPeriodsOf } from "../resume/quotaPeriods.ts";
 import { aePeriodText, fiscalYearNumber, findDuplicateAePeriods, isSubYearAeRow } from "../resume/aePeriods.ts";
+import { isCrossStakeholderActive, normalizeActiveStakeholders, proofMetricsOf } from "../resume/stakeholders.ts";
 
 // ---------------------------------------------------------------------------
 // 1. Guardrail Finding Schema & Types
@@ -28,6 +30,7 @@ export const GuardrailRuleCodeSchema = z.enum([
   "SDR_SINGLE_QUOTA_PERIOD_ON_MULTI_YEAR_ROLE",
   "SDR_DUPLICATE_QUOTA_PERIOD",
   "SDR_LEGACY_QUOTA_SHADOWED",
+  "SDR_ACTIVITY_WITHOUT_CONVERSION_PROOF",
   "BULLET_STAR_PROSE_OR_LENGTH",
   // 2026.2 tracks — each role is audited against ITS OWN scorecard (roleTrackOverride ?? roleTrack)
   "SDM_VAGUE_TEAM_CLAIM",
@@ -71,7 +74,13 @@ export interface GuardrailScanResult {
 // ---------------------------------------------------------------------------
 
 const COMMERCIAL_OUTCOME_ANCHOR_REGEX =
-  /\b(pipeline|sqo|sqos|sql|sqls|arr|mrr|acv|tcv|revenue|closed[- ]won|bookings|quota|attainment|win rate|conversion|converted|nrr|grr|net dollar retention|gross retention|churn|retention|retained|expansion|upsell|cross[- ]sell|sourced)\b/i;
+  /\b(pipeline|sqo|sqos|sql|sqls|sao|saos|arr|mrr|acv|tcv|revenue|closed[- ]won|bookings|quota|attainment|win rate|show rate|meetings[- ]held|ae acceptance|reply rate|conversation[- ]to[- ]meeting|connect[- ]to[- ]meeting|opp(?:ortunity)?[- ]to[- ]close|qualified meetings|ranked #\d+|#\d+ of \d+|conversion|converted|nrr|grr|net dollar retention|gross retention|churn|retention|retained|expansion|upsell|cross[- ]sell|sourced|arr influenced)\b/i;
+
+const CONVERSION_OR_SHOW_ANCHOR_REGEX =
+  /\b(show rate|meetings[- ]held|ae acceptance|sao acceptance|reply rate|conversation[- ]to[- ]meeting|connect[- ]to[- ]meeting|activity[- ]to[- ]meeting|per \d+ conversations|conversion rate)\b/i;
+
+const RAW_DIAL_OR_TOUCH_VOLUME_REGEX =
+  /\b(?:made|making|placed|placing|dialed|dialing|logged|logging|completed|completing|averaged|averaging|sent|sending|blasted|blasting|dispatched|dispatching|sequenced|sequencing)\s+\d+[\d,+]*\s*(?:cold\s+|outbound\s+)?(?:calls?|dials?|emails?|inmails?|messages?|touches?)(?:\s*(?:\/|per|a)\s*(?:day|week|month))?\b/i;
 
 interface ActivityPatternRule {
   id: string;
@@ -316,10 +325,15 @@ function missingImpactFinding(entry: WorkExperienceEntry, track: RoleTrack): Gua
 export function scanWorkExperienceFastPass(
   entry: WorkExperienceEntry,
   globalTrack: RoleTrack,
-  referenceNow?: { month: number; year: number }
+  referenceNow?: { month: number; year: number },
+  activeStakeholders?: readonly StakeholderLens[]
 ): GuardrailFinding[] {
   const findings: GuardrailFinding[] = [];
   const effectiveTrack = entry.roleTrackOverride ?? globalTrack;
+  const proof = proofMetricsOf(entry.scopeHeader);
+  const normStakeholders = normalizeActiveStakeholders(activeStakeholders);
+  const sdrFloorLensActive =
+    normStakeholders.includes("SDR_MANAGER") || isCrossStakeholderActive(normStakeholders);
 
   // Rule A: AE Single Peak Quota Year on a Multi-Year Role
   if (effectiveTrack === "ACCOUNT_EXECUTIVE") {
@@ -407,11 +421,21 @@ export function scanWorkExperienceFastPass(
   if (effectiveTrack === "SDR_BDR") {
     const { sdr } = entry.scopeHeader;
     const history = quotaPeriodsOf(sdr);
+    const hasExpandedProof =
+      proof.closedWonArrInfluencedUsd !== null ||
+      proof.showRatePct !== null ||
+      proof.aeAcceptanceRatePct !== null ||
+      proof.oppToCloseRatePct !== null ||
+      proof.qualifiedMeetingsPerMonth !== null ||
+      proof.conversationToMeetingPct !== null ||
+      proof.coldEmailReplyRatePct !== null ||
+      proof.teamRank !== "";
     if (
       scorecardTagsFor(entry.scopeHeader, "SDR_BDR").tools.length > 0 &&
       sdr.sqoOrMeetingAttainmentPct === null &&
       sdr.pipelineSourcedUsd === null &&
-      history.source !== "periods"
+      history.source !== "periods" &&
+      !hasExpandedProof
     ) {
       findings.push({
         id: `${entry.id}-sdr-stack-no-outcome`,
@@ -562,6 +586,34 @@ export function scanWorkExperienceFastPass(
       }
     }
 
+    // SDR_MANAGER / CROSS_STAKEHOLDER tip: raw dial/touch volume anchored to pipeline still benefits from conversion/show/acceptance proof.
+    if (
+      sdrFloorLensActive &&
+      hasCommercialOutcome &&
+      !CONVERSION_OR_SHOW_ANCHOR_REGEX.test(textToInspect) &&
+      proof.showRatePct === null &&
+      proof.aeAcceptanceRatePct === null &&
+      proof.conversationToMeetingPct === null &&
+      proof.coldEmailReplyRatePct === null &&
+      proof.activityToMeetingRatio === ""
+    ) {
+      const volMatch = RAW_DIAL_OR_TOUCH_VOLUME_REGEX.exec(textToInspect);
+      if (volMatch) {
+        findings.push({
+          id: `${entry.id}-bullet-${index}-activity-no-conversion`,
+          experienceId: entry.id,
+          bulletIndex: index,
+          fieldTarget: "scopeHeader.showRatePct",
+          ruleCode: "SDR_ACTIVITY_WITHOUT_CONVERSION_PROOF",
+          severity: "CREDIBILITY_TIP",
+          title: "Activity Volume Without Show / Acceptance / Conversion Rate",
+          message: `SDR Managers evaluate "${volMatch[0]}" by funnel efficiency, not raw dials alone. Pair your volume with verified Show Rate (%), AE Acceptance Rate (%), or Conversation-to-Meeting (%) on this role.`,
+          matchedSnippet: volMatch[0],
+          source: "FAST_PASS",
+        });
+      }
+    }
+
     // Check the shared word ceiling or STAR narrative prose leaking into resume bullets
     const wordCount = countBulletWords(textToInspect);
     const starText = findStarNarrative(textToInspect);
@@ -590,7 +642,9 @@ export function scanWorkExperienceFastPass(
 }
 
 export function runCommercialGuardrailScan(
-  resume: Pick<ResumeData, "roleTrack" | "workExperience">,
+  resume: Pick<ResumeData, "roleTrack" | "workExperience"> & {
+    activeStakeholders?: readonly StakeholderLens[];
+  },
   referenceNow?: { month: number; year: number }
 ): GuardrailScanResult {
   const allFindings: GuardrailFinding[] = [];
@@ -600,7 +654,8 @@ export function runCommercialGuardrailScan(
     const expFindings = scanWorkExperienceFastPass(
       exp,
       resume.roleTrack,
-      referenceNow
+      referenceNow,
+      resume.activeStakeholders
     );
     findingsByExperienceId[exp.id] = expFindings;
     allFindings.push(...expFindings);
