@@ -27,6 +27,10 @@ export const API_HEADERS = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Desktop (Electron) packaging only: `NEXT_OUTPUT=standalone` makes `next build` also emit
+  // .next/standalone/server.js. Left unset (Vercel, Docker, `next start`, tests, smokes) `output`
+  // stays undefined, so those builds are byte-for-byte what they were before the desktop app.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   // docx / pdf-lib / mammoth / pdf-parse run only in Node route handlers; keep them out of the client bundle.
   serverExternalPackages: ["docx", "pdf-lib", "mammoth", "pdf-parse", "jszip"],
   async headers() {

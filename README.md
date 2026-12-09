@@ -218,6 +218,45 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 
 **Honest testing scope.** Tests and smokes verify real local behavior: generated .docx/.pdf bytes re-extracted with mammoth / WordprocessingML / pdf-parse, HTTP round trips against a production `next start`, and the security headers and rate limiter on that server. They are not a vendor ATS certification, and the Vercel and Docker configs were validated statically (plus a `npm ci --omit=dev` + `next start` run that mirrors the Docker runtime stage), not by deploying to each provider.
 
+## Download & Run on macOS (MacBook Air)
+
+A native desktop build of the same app: an Electron window around the app's own Next.js server, running **only on `127.0.0.1`** (never reachable from your network). It works fully **offline with zero API keys**, nothing is uploaded, and your résumé drafts and light/dark choice stay in the window's own local storage. It is a personal **unsigned** build (no Apple Developer ID), so the first launch needs the one-time Gatekeeper step below.
+
+**0. One-time activation.** The workflow file is committed as `desktop/workflows/build-macos-desktop.yml` (the integration that opened the PR could not write under `.github/`). GitHub only runs workflows from `.github/workflows/`, so move it once:
+```
+mkdir -p .github/workflows && git mv desktop/workflows/build-macos-desktop.yml .github/workflows/ && git commit -m "ci: enable macOS desktop build" && git push
+```
+
+**1. Get the installer** (Apple Silicon is the default; M1/M2/M3/M4 MacBook Airs)
+1. GitHub → **Actions** → **Build macOS desktop app** → **Run workflow** (`arch`: `arm64` default; `x64` for an Intel Mac; `universal` for both). It runs only when you press the button or push a `v*` tag, never on ordinary pushes to `main`. The `arm64` and `x64` apps are sealed with a free ad-hoc signature during packaging; for `universal`, electron-builder merges two half-builds and the merged app is not re-sealed by this repo, so prefer `arm64` (or `x64`) unless you need one file for both.
+2. When it finishes, download the artifact **ATS-Resume-Builder-macOS-arm64** (a `.zip` holding `ATS-Resume-Builder-<version>-arm64.dmg` and `.zip`). A `v*` tag also attaches both files to a GitHub Release.
+3. Open the `.dmg` and drag **ATS Resume Builder** into **Applications**.
+
+**2. First launch (unsigned app).** macOS will say it "cannot verify" the app:
+- **macOS 15 Sequoia or newer:** double-click the app once, dismiss the warning, open **System Settings → Privacy & Security**, scroll to *Security* and click **Open Anyway** next to "ATS Resume Builder", then confirm.
+- **macOS 14 or older:** right-click (or Control-click) the app → **Open** → **Open**.
+- **Either version, from Terminal** (also fixes "app is damaged and can't be opened", which is just the download quarantine flag):
+  ```
+  xattr -cr "/Applications/ATS Resume Builder.app"
+  open "/Applications/ATS Resume Builder.app"
+  ```
+You only do this once per downloaded copy.
+
+**3. Using it.** The window is the app: `Cmd+C / V / X / Z / A` work in every field, `Cmd+R` reloads, `Cmd+ + / - / 0` zoom, `Cmd+Q` quits and stops the local server (no background process is left). Launching a second copy just focuses the open window. Downloads from **Tab 4** (.docx, .pdf) and **Tab 6** (brag book .md, .pdf) open the native **Save** dialog in your Downloads folder with the intended file name (for example `First-Last-Target-Role-Resume.docx`).
+
+**4. Where things live.** `~/Library/Application Support/ATS Resume Builder/` holds `logs/` (the app and server log; **File → Show Logs and Config Folder**) and an optional `config.env`. The app is fixed to `http://127.0.0.1:47321` so saved drafts persist across launches; if another program already uses that port the app logs a warning and falls back to a free loopback port (drafts are stored per address, so they will not appear on the fallback port).
+
+**5. Optional config.** Create `config.env` in that folder with `KEY=value` lines (the same variables as `.env.example`, such as `TAILOR_OPENAI_API_KEY` with `TAILOR_ZERO_RETENTION=confirmed`). `PORT`, `HOSTNAME`, `NODE_ENV`, `NODE_OPTIONS` and `ELECTRON_RUN_AS_NODE` cannot be overridden. API rate limiting is off for this single-user build (`RATE_LIMIT_ENABLED=false`); set it to `true` in `config.env` to turn it back on.
+
+**Build it yourself on a Mac** (needs Node 24):
+```
+npm ci && (cd desktop && npm ci)
+node desktop/scripts/prepare-standalone.mjs         # NEXT_OUTPUT=standalone build -> desktop/app-server/
+node desktop/scripts/verify-standalone.mjs --full   # boots the staged server on 127.0.0.1:47321 and checks it
+cd desktop && npx electron-builder --mac dmg zip --arm64    # or --x64 / --universal -> desktop/dist/
+```
+`NEXT_OUTPUT=standalone` is only ever set by `prepare-standalone.mjs`; `npm run build`, Vercel, Docker and `next start` are unchanged (`output` stays undefined). `prepare-standalone.mjs` rebuilds `.next/` as a standalone build, so run `npm run build` again afterwards if you want a regular `next start` build back. The app icon is generated by `desktop/scripts/generate-icon.mjs` (pure Node, no assets) and is not committed.
+
 ## Layout
 | Path | Role |
 |---|---|
@@ -241,7 +280,9 @@ Your "custom hyperlink" is then simply `https://resume.yourdomain.com/preview` (
 | `src/lib/interview/*` | Tab 6: `generate.ts` (win selection + STAR composition), `questions.ts` (track question banks), `scorecard.ts` (unmasked KPI/unit/period), `bragBook.ts` / `bragBookPdf.ts`, `provider.ts` (optional guarded question polish), `privacy.ts`, `service.ts` (`/api/star-interview-prep`), `client.ts` |
 | `src/components/editor/Tab6StarInterviewPrep.tsx` | Tab 6 — STAR Interview Prep & Private Brag Book (`tab-6-panel`) |
 | `src/middleware.ts`, `src/lib/security/*` | `/api/*` rate limiting + no-store; `/api/health` |
-| `next.config.mjs` | Site-wide security headers, `serverExternalPackages` |
+| `next.config.mjs` | Site-wide security headers, `serverExternalPackages`, `output: "standalone"` only when `NEXT_OUTPUT=standalone` |
+| `desktop/` | macOS desktop app: `main.cjs` (hardened Electron shell), `lib/` (pure helpers + menu), `scripts/` (stage, verify, icon), `electron-builder.yml`; its own `package.json` and lockfile |
+| `desktop/workflows/build-macos-desktop.yml` | Manual / `v*`-tag macOS `.dmg` + `.zip` build (move to `.github/workflows/` once to activate; see the macOS section) |
 | `Dockerfile`, `.dockerignore`, `vercel.json`, `.env.example` | Deployment |
 | `src/app/preview/page.tsx` | Live preview + mask toggle + template picker; Tab 1 / 2 / 4 / 5 / 6 panels |
 | `src/lib/schema/resumeSchema.ts` | Canonical schema + additive fields (see below) |

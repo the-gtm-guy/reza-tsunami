@@ -1,0 +1,103 @@
+# Builds the macOS desktop app (.dmg + .zip) on a GitHub-hosted Apple Silicon runner.
+#
+# ONE-TIME ACTIVATION: this file ships in desktop/workflows/ because the integration that opened the
+# PR cannot write to .github/workflows (no `workflow` OAuth scope). Move it with:
+#   mkdir -p .github/workflows && git mv desktop/workflows/build-macos-desktop.yml .github/workflows/
+# GitHub only runs workflows found under .github/workflows/.
+#
+# Manual only on purpose (macOS minutes are the expensive ones): press "Run workflow" in the
+# Actions tab, or push a v* tag. Ordinary pushes to main do NOT run this workflow.
+# The build is unsigned/ad-hoc (no Apple Developer ID needed); see README "Download & Run on macOS".
+name: Build macOS desktop app
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "CPU architecture of the app"
+        type: choice
+        default: arm64
+        options:
+          - arm64
+          - x64
+          - universal
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # only used to attach the installers to a Release on v* tags
+
+concurrency:
+  group: macos-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    runs-on: macos-latest # Apple Silicon
+    timeout-minutes: 45
+    env:
+      # Tag pushes have no inputs: they build the Apple Silicon default.
+      ARCH: ${{ inputs.arch || 'arm64' }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Install app dependencies (root)
+        run: npm ci --no-audit --no-fund
+
+      - name: Install desktop dependencies (Electron + electron-builder)
+        run: npm ci --no-audit --no-fund
+        working-directory: desktop
+
+      - name: Build and stage the standalone Next.js server
+        run: node desktop/scripts/prepare-standalone.mjs
+
+      - name: Verify the staged server (health, exports, audit, LinkedIn, STAR prep, clean shutdown)
+        run: node desktop/scripts/verify-standalone.mjs --full --port 47321
+
+      - name: Build the macOS installers
+        working-directory: desktop
+        run: |
+          case "$ARCH" in
+            arm64|x64|universal) ;;
+            *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;;
+          esac
+          npx electron-builder --mac dmg zip "--$ARCH" --publish never
+
+      - name: List build output and report the code signature (informational)
+        run: |
+          ls -lh desktop/dist
+          for app in desktop/dist/mac*/*.app; do
+            echo "== $app"
+            lipo -archs "$app/Contents/MacOS/ATS Resume Builder" || true
+            codesign -dv --verbose=2 "$app" 2>&1 | head -12 || true
+            ls "$app/Contents/Resources/app-server" | head
+          done
+
+      - name: Upload .dmg and .zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATS-Resume-Builder-macOS-${{ env.ARCH }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach to the GitHub Release (v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "ATS Resume Builder $TAG" --generate-notes
+          gh release upload "$TAG" desktop/dist/*.dmg desktop/dist/*.zip --clobber

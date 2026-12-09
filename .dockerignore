@@ -16,3 +16,4 @@ scripts
 docs
 Dockerfile
 .dockerignore
+desktop
